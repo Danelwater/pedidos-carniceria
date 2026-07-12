@@ -65,12 +65,75 @@ LICENCIAS_DEMO = ["CARNI-2026-AAA", "CARNI-2026-BBB", "CARNI-2026-CCC"]
 DESCUENTOS_DEMO = []
 
 
+# ¿Usamos Postgres (hosting) o SQLite (local)?
+USE_PG = bool(config.DATABASE_URL)
+# Tipo de clave primaria autoincremental según el motor.
+PK = "SERIAL PRIMARY KEY" if USE_PG else "INTEGER PRIMARY KEY AUTOINCREMENT"
+
+
+def _q(sql):
+    """Adapta los marcadores '?' (estilo SQLite) a '%s' (estilo Postgres)."""
+    return sql.replace("?", "%s") if USE_PG else sql
+
+
+class _PgCursor:
+    """Envuelve un cursor de psycopg2 para que se comporte como el de sqlite3
+    (filas accesibles por nombre, .fetchone/.fetchall/.rowcount)."""
+    def __init__(self, cur):
+        self._cur = cur
+    def fetchone(self):
+        return self._cur.fetchone()
+    def fetchall(self):
+        return self._cur.fetchall()
+    @property
+    def rowcount(self):
+        return self._cur.rowcount
+
+
+class _PgConn:
+    """Emula la API mínima de una conexión sqlite3 sobre psycopg2."""
+    def __init__(self, dsn):
+        import psycopg2
+        import psycopg2.extras
+        self._extras = psycopg2.extras
+        self._c = psycopg2.connect(dsn, sslmode="require")
+    def execute(self, sql, params=()):
+        cur = self._c.cursor(cursor_factory=self._extras.RealDictCursor)
+        cur.execute(_q(sql), params)
+        return _PgCursor(cur)
+    def executemany(self, sql, seq):
+        cur = self._c.cursor()
+        cur.executemany(_q(sql), list(seq))
+        cur.close()
+    def executescript(self, script):
+        cur = self._c.cursor()
+        cur.execute(script)  # Postgres ejecuta varias sentencias de una vez
+        cur.close()
+    def commit(self):
+        self._c.commit()
+    def rollback(self):
+        self._c.rollback()
+    def close(self):
+        self._c.close()
+
+
 def _connect():
+    if USE_PG:
+        return _PgConn(config.DATABASE_URL)
     conn = sqlite3.connect(config.DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
     return conn
+
+
+def _insert_id(conn, sql, params):
+    """Inserta y devuelve el id nuevo, funcione en Postgres o SQLite."""
+    if USE_PG:
+        row = conn.execute(sql + " RETURNING id", params).fetchone()
+        return row["id"]
+    cur = conn.execute(sql, params)
+    return cur.lastrowid
 
 
 def _now():
@@ -80,7 +143,7 @@ def _now():
 def _respaldar_bd_antigua_si_hace_falta():
     """Si existe una BD de la versión antigua (una sola tienda), la aparta para
     empezar limpia con el esquema multi-tienda (los datos quedan en el .bak)."""
-    if not os.path.exists(config.DB_PATH):
+    if USE_PG or not os.path.exists(config.DB_PATH):
         return
     conn = sqlite3.connect(config.DB_PATH)
     try:
@@ -102,7 +165,7 @@ def init_db():
     _respaldar_bd_antigua_si_hace_falta()
     conn = _connect()
     try:
-        conn.executescript(
+        _esquema = (
             """
             CREATE TABLE IF NOT EXISTS tiendas (
                 id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -187,6 +250,7 @@ def init_db():
             );
             """
         )
+        conn.executescript(_esquema.replace("INTEGER PRIMARY KEY AUTOINCREMENT", PK))
 
         # Siembra inicial: licencias demo + dos tiendas de ejemplo.
         if conn.execute("SELECT COUNT(*) c FROM licencias").fetchone()["c"] == 0:
@@ -201,13 +265,13 @@ def init_db():
             )
         if conn.execute("SELECT COUNT(*) c FROM tiendas").fetchone()["c"] == 0:
             for t in TIENDAS_DEMO:
-                cur = conn.execute(
+                tid = _insert_id(
+                    conn,
                     """INSERT INTO tiendas (nombre, direccion, email, password_hash, activa, created_at)
                        VALUES (?, ?, ?, ?, 1, ?)""",
                     (t["nombre"], t["direccion"], t["email"],
                      _hash(t["password"]), _now()),
                 )
-                tid = cur.lastrowid
                 conn.executemany(
                     "INSERT INTO productos (tienda_id, nombre, precio_kg, stock_kg) VALUES (?, ?, ?, ?)",
                     [(tid, n, p, s) for (n, p, s) in t["productos"]],
@@ -303,12 +367,12 @@ def crear_tienda(nombre, direccion, email, password, licencia):
         if conn.execute("SELECT 1 FROM tiendas WHERE email = ?", (email,)).fetchone():
             return (False, "Ya hay una cuenta con ese email.")
 
-        cur = conn.execute(
+        tienda_id = _insert_id(
+            conn,
             """INSERT INTO tiendas (nombre, direccion, email, password_hash, activa, created_at)
                VALUES (?, ?, ?, ?, 1, ?)""",
             (nombre, direccion, email, _hash(password), _now()),
         )
-        tienda_id = cur.lastrowid
         conn.execute(
             "UPDATE licencias SET usada = 1, tienda_id = ? WHERE codigo = ?",
             (tienda_id, licencia),
@@ -417,15 +481,18 @@ def aplicar_descuento_global(tienda_id, tipo, valor):
     Devuelve cuántos productos se han actualizado."""
     conn = _connect()
     try:
+        mayor = "GREATEST" if USE_PG else "MAX"  # función 'el mayor de dos' por motor
         if tipo == "porcentaje":
             factor = max(0.0, 1 - valor / 100.0)
             cur = conn.execute(
-                "UPDATE productos SET precio_kg = ROUND(precio_kg * ?, 2) WHERE tienda_id = ?",
+                "UPDATE productos SET precio_kg = ROUND(CAST(precio_kg * ? AS NUMERIC), 2) "
+                "WHERE tienda_id = ?",
                 (factor, tienda_id),
             )
         else:  # 'fijo'
             cur = conn.execute(
-                "UPDATE productos SET precio_kg = ROUND(MAX(precio_kg - ?, 0), 2) WHERE tienda_id = ?",
+                f"UPDATE productos SET precio_kg = ROUND(CAST({mayor}(precio_kg - ?, 0) AS NUMERIC), 2) "
+                "WHERE tienda_id = ?",
                 (valor, tienda_id),
             )
         conn.commit()
@@ -457,7 +524,7 @@ def buscar_producto_en_tiendas(nombre):
                       (SELECT ROUND(AVG(estrellas),1) FROM resenas r WHERE r.tienda_id=t.id) AS media
                FROM productos p JOIN tiendas t ON t.id = p.tienda_id
                WHERE t.activa = 1 AND p.activo = 1 AND p.stock_kg > 0
-                     AND p.nombre LIKE ? COLLATE NOCASE
+                     AND LOWER(p.nombre) LIKE LOWER(?)
                ORDER BY p.precio_kg ASC""",
             (like,),
         ).fetchall()
@@ -486,7 +553,8 @@ def crear_pedido(tienda_id, cliente, producto_id, cantidad_kg, chat_id=None):
         if cur.rowcount == 0:
             conn.rollback()
             return (False, prod["stock_kg"])
-        cur = conn.execute(
+        nuevo_id = _insert_id(
+            conn,
             """INSERT INTO pedidos
                  (tienda_id, cliente, producto_id, producto_nombre, cantidad_kg,
                   precio_kg, estado, chat_id, created_at)
@@ -495,7 +563,7 @@ def crear_pedido(tienda_id, cliente, producto_id, cantidad_kg, chat_id=None):
              prod["precio_kg"], str(chat_id) if chat_id is not None else None, _now()),
         )
         conn.commit()
-        return (True, cur.lastrowid)
+        return (True, nuevo_id)
     finally:
         conn.close()
 
@@ -534,7 +602,8 @@ def registrar_cliente(chat_id):
     conn = _connect()
     try:
         conn.execute(
-            "INSERT OR IGNORE INTO clientes (chat_id, nombre, created_at) VALUES (?, NULL, ?)",
+            "INSERT INTO clientes (chat_id, nombre, created_at) VALUES (?, NULL, ?) "
+            "ON CONFLICT (chat_id) DO NOTHING",
             (str(chat_id), _now()),
         )
         conn.commit()
@@ -651,7 +720,8 @@ def seguir(chat_id, tienda_id):
     conn = _connect()
     try:
         conn.execute(
-            "INSERT OR IGNORE INTO seguidores (chat_id, tienda_id, created_at) VALUES (?, ?, ?)",
+            "INSERT INTO seguidores (chat_id, tienda_id, created_at) VALUES (?, ?, ?) "
+            "ON CONFLICT (chat_id, tienda_id) DO NOTHING",
             (str(chat_id), tienda_id, _now()),
         )
         conn.commit()

@@ -553,11 +553,8 @@ async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE):
 
 # --------------------------------------------------------------- arranque ---
 
-def main():
-    db.init_db()
-    if not config.TELEGRAM_BOT_TOKEN:
-        raise SystemExit("Falta TELEGRAM_BOT_TOKEN. Configúralo en .env (lo da @BotFather).")
-
+def construir_app():
+    """Crea la Application del bot con todos sus handlers registrados."""
     app = Application.builder().token(config.TELEGRAM_BOT_TOKEN).build()
 
     conv_pedido = ConversationHandler(
@@ -602,10 +599,30 @@ def main():
     app.add_handler(conv_buscar)
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, chat_ia))
     app.add_error_handler(on_error)
+    return app
 
+
+def main():
+    """Arranque normal en local: crea la BD y hace polling (proceso propio)."""
+    db.init_db()
+    if not config.TELEGRAM_BOT_TOKEN:
+        raise SystemExit("Falta TELEGRAM_BOT_TOKEN. Configúralo en .env (lo da @BotFather).")
     log.info("Bot multi-tienda iniciado (IA %s).",
              "activada" if config.ai_habilitada() else "desactivada")
-    app.run_polling(allowed_updates=Update.ALL_TYPES)
+    construir_app().run_polling(allowed_updates=Update.ALL_TYPES)
+
+
+def iniciar_en_hilo():
+    """Arranca el bot en un hilo aparte (para correr dentro del servicio web
+    en el hosting). Sin manejo de señales, con su propio bucle de eventos."""
+    if not config.TELEGRAM_BOT_TOKEN:
+        log.warning("Sin TELEGRAM_BOT_TOKEN: el bot no se arranca.")
+        return
+    asyncio.set_event_loop(asyncio.new_event_loop())
+    log.info("Bot arrancado dentro del servicio web (hilo).")
+    construir_app().run_polling(
+        allowed_updates=Update.ALL_TYPES, stop_signals=None, close_loop=False
+    )
 
 
 if __name__ == "__main__":

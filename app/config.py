@@ -22,6 +22,17 @@ SECRET_KEY = os.getenv("SECRET_KEY", "carniceria-secreto-dev-cambiar")
 # Precio de la licencia (€). De momento el pago es simulado; luego irá por Stripe.
 LICENCIA_PRECIO = float(os.getenv("LICENCIA_PRECIO", "15"))
 
+# Base de datos en la nube (Postgres) para producción. Si está vacía, se usa
+# SQLite local (desarrollo). En el hosting se pone DATABASE_URL de Supabase.
+DATABASE_URL = os.getenv("DATABASE_URL", "")
+
+# En el hosting, un único proceso web arranca también el bot (en un hilo) si
+# RUN_BOT=1. En local seguimos usando run_bot.py por separado.
+RUN_BOT = os.getenv("RUN_BOT", "") == "1"
+
+# URL pública del servicio (la da el hosting). Solo informativa por ahora.
+PUBLIC_URL = os.getenv("PUBLIC_URL", "")
+
 # --- IA (asistente conversacional) ---
 # Clave de Anthropic (https://console.anthropic.com/). Si está vacía, el bot
 # funciona igualmente con los comandos clásicos (/pedir, /catalogo).
