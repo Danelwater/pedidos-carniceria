@@ -1,0 +1,766 @@
+"""Capa de acceso a SQLite — versión multi-tienda (plataforma SaaS).
+
+Modelo:
+  - tiendas   : cada carnicería que se da de alta (nombre, dirección, login).
+  - licencias : códigos que habilitan el alta (simulan el "pagar y activar").
+  - productos : pertenecen a una tienda (precio, stock, activo).
+  - pedidos   : de un cliente a una tienda.
+  - clientes  : usuarios del bot (chat_id); recuerdan la tienda elegida.
+  - ofertas   : "oferta del día" por tienda.
+  - resenas   : valoraciones (1-5 estrellas) de un cliente a una tienda.
+
+Una conexión por llamada; WAL activado para lecturas del panel mientras el bot
+escribe.
+"""
+import os
+import secrets
+import sqlite3
+from datetime import datetime, timezone
+
+from werkzeug.security import check_password_hash
+from werkzeug.security import generate_password_hash as _gph
+
+from . import config
+
+
+def _hash(password):
+    # pbkdf2 en vez del scrypt por defecto (no disponible en algunos Python).
+    return _gph(password, method="pbkdf2:sha256")
+
+# Dos carnicerías de ejemplo con productos a distinto precio, para poder ver
+# la elección de tienda y la recomendación por precio funcionando.
+TIENDAS_DEMO = [
+    {
+        "nombre": "Carnicería Paco",
+        "direccion": "Calle Mayor 1",
+        "email": "paco@demo.com",
+        "password": "paco1234",
+        "productos": [
+            ("Lomo de cerdo", 8.50, 12.0),
+            ("Chuletas de cordero", 14.90, 8.0),
+            ("Filetes de ternera", 16.50, 10.0),
+            ("Pechuga de pollo", 6.90, 15.0),
+            ("Carne picada mixta", 7.50, 9.0),
+        ],
+    },
+    {
+        "nombre": "Carnicería La Moderna",
+        "direccion": "Avenida Nueva 5",
+        "email": "moderna@demo.com",
+        "password": "moderna1234",
+        "productos": [
+            ("Lomo de cerdo", 7.90, 20.0),          # más barato que Paco
+            ("Chuletas de cordero", 15.50, 6.0),
+            ("Filetes de ternera", 15.90, 12.0),    # más barato que Paco
+            ("Pechuga de pollo", 7.20, 18.0),
+            ("Solomillo de cerdo", 12.00, 6.0),
+        ],
+    },
+]
+
+LICENCIAS_DEMO = ["CARNI-2026-AAA", "CARNI-2026-BBB", "CARNI-2026-CCC"]
+
+# Sin códigos de descuento de ejemplo (no regalar licencias). Los descuentos
+# reales se crearán a propósito (carnicerías conocidas, promociones puntuales).
+DESCUENTOS_DEMO = []
+
+
+def _connect():
+    conn = sqlite3.connect(config.DB_PATH)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA foreign_keys=ON")
+    return conn
+
+
+def _now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _respaldar_bd_antigua_si_hace_falta():
+    """Si existe una BD de la versión antigua (una sola tienda), la aparta para
+    empezar limpia con el esquema multi-tienda (los datos quedan en el .bak)."""
+    if not os.path.exists(config.DB_PATH):
+        return
+    conn = sqlite3.connect(config.DB_PATH)
+    try:
+        tablas = {r[0] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ).fetchall()}
+        if "productos" in tablas and "tiendas" not in tablas:
+            antigua = True
+        else:
+            antigua = False
+    finally:
+        conn.close()
+    if antigua:
+        destino = config.DB_PATH.replace(".db", "_pre_saas.db")
+        os.replace(config.DB_PATH, destino)
+
+
+def init_db():
+    _respaldar_bd_antigua_si_hace_falta()
+    conn = _connect()
+    try:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS tiendas (
+                id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                nombre        TEXT NOT NULL,
+                direccion     TEXT NOT NULL,
+                email         TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                activa        INTEGER NOT NULL DEFAULT 1,
+                created_at    TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS licencias (
+                codigo     TEXT PRIMARY KEY,
+                usada      INTEGER NOT NULL DEFAULT 0,
+                tienda_id  INTEGER REFERENCES tiendas(id),
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS productos (
+                id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                tienda_id INTEGER NOT NULL REFERENCES tiendas(id),
+                nombre    TEXT    NOT NULL,
+                precio_kg REAL    NOT NULL,
+                stock_kg  REAL    NOT NULL DEFAULT 0,
+                activo    INTEGER NOT NULL DEFAULT 1,
+                UNIQUE (tienda_id, nombre)
+            );
+
+            CREATE TABLE IF NOT EXISTS pedidos (
+                id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                tienda_id       INTEGER NOT NULL REFERENCES tiendas(id),
+                cliente         TEXT    NOT NULL,
+                producto_id     INTEGER NOT NULL REFERENCES productos(id),
+                producto_nombre TEXT    NOT NULL,
+                cantidad_kg     REAL    NOT NULL,
+                precio_kg       REAL    NOT NULL,
+                estado          TEXT    NOT NULL DEFAULT 'pendiente',
+                chat_id         TEXT,
+                created_at      TEXT    NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_pedidos_tienda ON pedidos(tienda_id, estado, id);
+
+            CREATE TABLE IF NOT EXISTS clientes (
+                chat_id    TEXT PRIMARY KEY,
+                nombre     TEXT,
+                tienda_id  INTEGER REFERENCES tiendas(id),  -- tienda elegida
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS ofertas (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                tienda_id  INTEGER NOT NULL REFERENCES tiendas(id),
+                texto      TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS resenas (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                tienda_id  INTEGER NOT NULL REFERENCES tiendas(id),
+                chat_id    TEXT NOT NULL,
+                estrellas  INTEGER NOT NULL,
+                created_at TEXT NOT NULL,
+                UNIQUE (tienda_id, chat_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS descuentos (
+                codigo     TEXT PRIMARY KEY,
+                tipo       TEXT NOT NULL,   -- 'porcentaje' | 'fijo'
+                valor      REAL NOT NULL,
+                activo     INTEGER NOT NULL DEFAULT 1,
+                usos       INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            );
+
+            -- Un cliente puede SEGUIR varias carnicerías y recibe las ofertas
+            -- de todas las que sigue.
+            CREATE TABLE IF NOT EXISTS seguidores (
+                chat_id    TEXT NOT NULL,
+                tienda_id  INTEGER NOT NULL REFERENCES tiendas(id),
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (chat_id, tienda_id)
+            );
+            """
+        )
+
+        # Siembra inicial: licencias demo + dos tiendas de ejemplo.
+        if conn.execute("SELECT COUNT(*) c FROM licencias").fetchone()["c"] == 0:
+            conn.executemany(
+                "INSERT INTO licencias (codigo, usada, created_at) VALUES (?, 0, ?)",
+                [(c, _now()) for c in LICENCIAS_DEMO],
+            )
+        if conn.execute("SELECT COUNT(*) c FROM descuentos").fetchone()["c"] == 0:
+            conn.executemany(
+                "INSERT INTO descuentos (codigo, tipo, valor, created_at) VALUES (?, ?, ?, ?)",
+                [(c, t, v, _now()) for (c, t, v) in DESCUENTOS_DEMO],
+            )
+        if conn.execute("SELECT COUNT(*) c FROM tiendas").fetchone()["c"] == 0:
+            for t in TIENDAS_DEMO:
+                cur = conn.execute(
+                    """INSERT INTO tiendas (nombre, direccion, email, password_hash, activa, created_at)
+                       VALUES (?, ?, ?, ?, 1, ?)""",
+                    (t["nombre"], t["direccion"], t["email"],
+                     _hash(t["password"]), _now()),
+                )
+                tid = cur.lastrowid
+                conn.executemany(
+                    "INSERT INTO productos (tienda_id, nombre, precio_kg, stock_kg) VALUES (?, ?, ?, ?)",
+                    [(tid, n, p, s) for (n, p, s) in t["productos"]],
+                )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+# ----------------------------------------------------------------- tiendas ---
+
+def licencia_valida(codigo):
+    conn = _connect()
+    try:
+        row = conn.execute(
+            "SELECT usada FROM licencias WHERE codigo = ?", (codigo,)
+        ).fetchone()
+    finally:
+        conn.close()
+    return row is not None and row["usada"] == 0
+
+
+# --------------------------------------------------- descuentos / compra ---
+
+def get_descuento(codigo):
+    """Descuento activo por su código, o None."""
+    if not codigo:
+        return None
+    conn = _connect()
+    try:
+        row = conn.execute(
+            "SELECT * FROM descuentos WHERE codigo = ? AND activo = 1",
+            (codigo.strip().upper(),),
+        ).fetchone()
+    finally:
+        conn.close()
+    return dict(row) if row else None
+
+
+def calcular_precio(precio_base, descuento):
+    """Aplica un descuento (dict de get_descuento) a un precio. Devuelve € final."""
+    if not descuento:
+        return round(precio_base, 2)
+    if descuento["tipo"] == "porcentaje":
+        final = precio_base * (1 - descuento["valor"] / 100.0)
+    else:  # 'fijo'
+        final = precio_base - descuento["valor"]
+    return round(max(final, 0.0), 2)
+
+
+def _registrar_uso_descuento(conn, codigo):
+    if codigo:
+        conn.execute(
+            "UPDATE descuentos SET usos = usos + 1 WHERE codigo = ?",
+            (codigo.strip().upper(),),
+        )
+
+
+def generar_licencia(codigo_descuento=None):
+    """Genera una licencia nueva (tras 'pagar') y anota el uso del descuento.
+    Devuelve el código de licencia creado."""
+    conn = _connect()
+    try:
+        # Código único tipo CARNI-AB12CD.
+        while True:
+            codigo = "CARNI-" + secrets.token_hex(3).upper()
+            if conn.execute("SELECT 1 FROM licencias WHERE codigo = ?", (codigo,)).fetchone() is None:
+                break
+        conn.execute(
+            "INSERT INTO licencias (codigo, usada, created_at) VALUES (?, 0, ?)",
+            (codigo, _now()),
+        )
+        _registrar_uso_descuento(conn, codigo_descuento)
+        conn.commit()
+        return codigo
+    finally:
+        conn.close()
+
+
+def crear_tienda(nombre, direccion, email, password, licencia):
+    """Da de alta una tienda si la licencia es válida y el email no existe.
+
+    Devuelve (True, tienda_id) o (False, motivo)."""
+    conn = _connect()
+    try:
+        lic = conn.execute(
+            "SELECT usada FROM licencias WHERE codigo = ?", (licencia,)
+        ).fetchone()
+        if lic is None:
+            return (False, "El código de licencia no existe.")
+        if lic["usada"] == 1:
+            return (False, "Ese código de licencia ya se ha usado.")
+        if conn.execute("SELECT 1 FROM tiendas WHERE email = ?", (email,)).fetchone():
+            return (False, "Ya hay una cuenta con ese email.")
+
+        cur = conn.execute(
+            """INSERT INTO tiendas (nombre, direccion, email, password_hash, activa, created_at)
+               VALUES (?, ?, ?, ?, 1, ?)""",
+            (nombre, direccion, email, _hash(password), _now()),
+        )
+        tienda_id = cur.lastrowid
+        conn.execute(
+            "UPDATE licencias SET usada = 1, tienda_id = ? WHERE codigo = ?",
+            (tienda_id, licencia),
+        )
+        conn.commit()
+        return (True, tienda_id)
+    finally:
+        conn.close()
+
+
+def login_tienda(email, password):
+    """Devuelve la tienda (dict) si email+password son correctos, o None."""
+    conn = _connect()
+    try:
+        row = conn.execute("SELECT * FROM tiendas WHERE email = ?", (email,)).fetchone()
+    finally:
+        conn.close()
+    if row and check_password_hash(row["password_hash"], password):
+        return dict(row)
+    return None
+
+
+def get_tienda(tienda_id):
+    conn = _connect()
+    try:
+        row = conn.execute("SELECT * FROM tiendas WHERE id = ?", (tienda_id,)).fetchone()
+    finally:
+        conn.close()
+    return dict(row) if row else None
+
+
+def get_tiendas_activas():
+    """Tiendas activas con su valoración media, para elegir en el bot."""
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            """SELECT t.*,
+                      (SELECT ROUND(AVG(estrellas),1) FROM resenas r WHERE r.tienda_id=t.id) AS media,
+                      (SELECT COUNT(*) FROM resenas r WHERE r.tienda_id=t.id) AS n_resenas
+               FROM tiendas t WHERE t.activa = 1 ORDER BY t.nombre"""
+        ).fetchall()
+    finally:
+        conn.close()
+    return [dict(r) for r in rows]
+
+
+# --------------------------------------------------------------- productos ---
+
+def get_productos(tienda_id, solo_con_stock=False):
+    conn = _connect()
+    try:
+        sql = "SELECT * FROM productos WHERE tienda_id = ?"
+        if solo_con_stock:
+            sql += " AND stock_kg > 0 AND activo = 1"
+        sql += " ORDER BY nombre"
+        rows = conn.execute(sql, (tienda_id,)).fetchall()
+    finally:
+        conn.close()
+    return [dict(r) for r in rows]
+
+
+def get_producto(producto_id):
+    conn = _connect()
+    try:
+        row = conn.execute("SELECT * FROM productos WHERE id = ?", (producto_id,)).fetchone()
+    finally:
+        conn.close()
+    return dict(row) if row else None
+
+
+def crear_producto(tienda_id, nombre, precio_kg, stock_kg):
+    conn = _connect()
+    try:
+        conn.execute(
+            """INSERT INTO productos (tienda_id, nombre, precio_kg, stock_kg)
+               VALUES (?, ?, ?, ?)
+               ON CONFLICT (tienda_id, nombre) DO UPDATE SET
+                   precio_kg = excluded.precio_kg, stock_kg = excluded.stock_kg, activo = 1""",
+            (tienda_id, nombre, precio_kg, stock_kg),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def actualizar_precio(producto_id, precio_kg):
+    _update_producto(producto_id, "precio_kg", precio_kg)
+
+
+def actualizar_stock(producto_id, stock_kg):
+    _update_producto(producto_id, "stock_kg", stock_kg)
+
+
+def _update_producto(producto_id, campo, valor):
+    conn = _connect()
+    try:
+        conn.execute(f"UPDATE productos SET {campo} = ? WHERE id = ?", (valor, producto_id))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def aplicar_descuento_global(tienda_id, tipo, valor):
+    """Baja el precio de TODOS los productos de una tienda a la vez.
+    tipo: 'porcentaje' (resta ese %) o 'fijo' (resta esos €). Nunca baja de 0.
+    Devuelve cuántos productos se han actualizado."""
+    conn = _connect()
+    try:
+        if tipo == "porcentaje":
+            factor = max(0.0, 1 - valor / 100.0)
+            cur = conn.execute(
+                "UPDATE productos SET precio_kg = ROUND(precio_kg * ?, 2) WHERE tienda_id = ?",
+                (factor, tienda_id),
+            )
+        else:  # 'fijo'
+            cur = conn.execute(
+                "UPDATE productos SET precio_kg = ROUND(MAX(precio_kg - ?, 0), 2) WHERE tienda_id = ?",
+                (valor, tienda_id),
+            )
+        conn.commit()
+        return cur.rowcount
+    finally:
+        conn.close()
+
+
+def toggle_producto_activo(producto_id):
+    conn = _connect()
+    try:
+        conn.execute("UPDATE productos SET activo = 1 - activo WHERE id = ?", (producto_id,))
+        conn.commit()
+        row = conn.execute("SELECT activo FROM productos WHERE id = ?", (producto_id,)).fetchone()
+    finally:
+        conn.close()
+    return row["activo"] if row else None
+
+
+def buscar_producto_en_tiendas(nombre):
+    """Busca un producto (por nombre parcial) en todas las tiendas activas y lo
+    devuelve ordenado del más barato al más caro. Para recomendar dónde comprar."""
+    like = f"%{nombre.strip()}%"
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            """SELECT p.id AS producto_id, p.nombre, p.precio_kg, p.stock_kg,
+                      t.id AS tienda_id, t.nombre AS tienda, t.direccion,
+                      (SELECT ROUND(AVG(estrellas),1) FROM resenas r WHERE r.tienda_id=t.id) AS media
+               FROM productos p JOIN tiendas t ON t.id = p.tienda_id
+               WHERE t.activa = 1 AND p.activo = 1 AND p.stock_kg > 0
+                     AND p.nombre LIKE ? COLLATE NOCASE
+               ORDER BY p.precio_kg ASC""",
+            (like,),
+        ).fetchall()
+    finally:
+        conn.close()
+    return [dict(r) for r in rows]
+
+
+# ----------------------------------------------------------------- pedidos ---
+
+def crear_pedido(tienda_id, cliente, producto_id, cantidad_kg, chat_id=None):
+    """Registra un pedido descontando stock de forma atómica.
+    Devuelve (True, pedido_id) o (False, stock_disponible)."""
+    conn = _connect()
+    try:
+        prod = conn.execute(
+            "SELECT * FROM productos WHERE id = ? AND tienda_id = ?",
+            (producto_id, tienda_id),
+        ).fetchone()
+        if prod is None:
+            return (False, 0.0)
+        cur = conn.execute(
+            "UPDATE productos SET stock_kg = stock_kg - ? WHERE id = ? AND stock_kg >= ?",
+            (cantidad_kg, producto_id, cantidad_kg),
+        )
+        if cur.rowcount == 0:
+            conn.rollback()
+            return (False, prod["stock_kg"])
+        cur = conn.execute(
+            """INSERT INTO pedidos
+                 (tienda_id, cliente, producto_id, producto_nombre, cantidad_kg,
+                  precio_kg, estado, chat_id, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, 'pendiente', ?, ?)""",
+            (tienda_id, cliente, producto_id, prod["nombre"], cantidad_kg,
+             prod["precio_kg"], str(chat_id) if chat_id is not None else None, _now()),
+        )
+        conn.commit()
+        return (True, cur.lastrowid)
+    finally:
+        conn.close()
+
+
+def get_pedidos(tienda_id, estado=None):
+    conn = _connect()
+    try:
+        if estado:
+            rows = conn.execute(
+                "SELECT * FROM pedidos WHERE tienda_id = ? AND estado = ? ORDER BY id DESC",
+                (tienda_id, estado),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM pedidos WHERE tienda_id = ? ORDER BY id DESC", (tienda_id,)
+            ).fetchall()
+    finally:
+        conn.close()
+    return [dict(r) for r in rows]
+
+
+def marcar_listo(pedido_id):
+    conn = _connect()
+    try:
+        conn.execute("UPDATE pedidos SET estado = 'listo' WHERE id = ?", (pedido_id,))
+        conn.commit()
+        row = conn.execute("SELECT * FROM pedidos WHERE id = ?", (pedido_id,)).fetchone()
+    finally:
+        conn.close()
+    return dict(row) if row else None
+
+
+# ---------------------------------------------------------------- clientes ---
+
+def registrar_cliente(chat_id):
+    conn = _connect()
+    try:
+        conn.execute(
+            "INSERT OR IGNORE INTO clientes (chat_id, nombre, created_at) VALUES (?, NULL, ?)",
+            (str(chat_id), _now()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def guardar_cliente(chat_id, nombre):
+    conn = _connect()
+    try:
+        conn.execute(
+            """INSERT INTO clientes (chat_id, nombre, created_at) VALUES (?, ?, ?)
+               ON CONFLICT(chat_id) DO UPDATE SET nombre = excluded.nombre""",
+            (str(chat_id), nombre, _now()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_cliente_nombre(chat_id):
+    conn = _connect()
+    try:
+        row = conn.execute(
+            "SELECT nombre FROM clientes WHERE chat_id = ?", (str(chat_id),)
+        ).fetchone()
+    finally:
+        conn.close()
+    return row["nombre"] if row and row["nombre"] else None
+
+
+def set_cliente_tienda(chat_id, tienda_id):
+    """Recuerda qué tienda ha elegido el cliente."""
+    conn = _connect()
+    try:
+        conn.execute(
+            """INSERT INTO clientes (chat_id, tienda_id, created_at) VALUES (?, ?, ?)
+               ON CONFLICT(chat_id) DO UPDATE SET tienda_id = excluded.tienda_id""",
+            (str(chat_id), tienda_id, _now()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_cliente_tienda(chat_id):
+    conn = _connect()
+    try:
+        row = conn.execute(
+            "SELECT tienda_id FROM clientes WHERE chat_id = ?", (str(chat_id),)
+        ).fetchone()
+    finally:
+        conn.close()
+    return row["tienda_id"] if row and row["tienda_id"] else None
+
+
+def historial_cliente(chat_id, tienda_id, limite=5):
+    """Productos que el cliente ha pedido antes en una tienda (para 'lo de siempre')."""
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            """SELECT producto_nombre, COUNT(*) veces, MAX(id) ultimo_id
+               FROM pedidos WHERE chat_id = ? AND tienda_id = ?
+               GROUP BY producto_nombre ORDER BY veces DESC, ultimo_id DESC LIMIT ?""",
+            (str(chat_id), tienda_id, limite),
+        ).fetchall()
+        salida = []
+        for r in rows:
+            ult = conn.execute(
+                "SELECT cantidad_kg FROM pedidos WHERE id = ?", (r["ultimo_id"],)
+            ).fetchone()
+            salida.append({"producto": r["producto_nombre"], "veces": r["veces"],
+                           "ultima_cantidad_kg": ult["cantidad_kg"]})
+        return salida
+    finally:
+        conn.close()
+
+
+def pedidos_de_cliente(chat_id, limite=20):
+    """Historial de pedidos de un cliente (todas las tiendas), del más reciente
+    al más antiguo, con el nombre de la carnicería."""
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            """SELECT p.*, t.nombre AS tienda
+               FROM pedidos p JOIN tiendas t ON t.id = p.tienda_id
+               WHERE p.chat_id = ?
+               ORDER BY p.id DESC LIMIT ?""",
+            (str(chat_id), limite),
+        ).fetchall()
+    finally:
+        conn.close()
+    return [dict(r) for r in rows]
+
+
+def get_chat_ids_de_tienda(tienda_id):
+    """chat_ids de clientes de una tienda (la eligieron o le han pedido algo)."""
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            """SELECT chat_id FROM clientes WHERE tienda_id = ?
+               UNION
+               SELECT chat_id FROM pedidos WHERE tienda_id = ? AND chat_id IS NOT NULL""",
+            (tienda_id, tienda_id),
+        ).fetchall()
+    finally:
+        conn.close()
+    return [r["chat_id"] for r in rows]
+
+
+# --------------------------------------------------------------- seguidores ---
+
+def seguir(chat_id, tienda_id):
+    conn = _connect()
+    try:
+        conn.execute(
+            "INSERT OR IGNORE INTO seguidores (chat_id, tienda_id, created_at) VALUES (?, ?, ?)",
+            (str(chat_id), tienda_id, _now()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def dejar_de_seguir(chat_id, tienda_id):
+    conn = _connect()
+    try:
+        conn.execute(
+            "DELETE FROM seguidores WHERE chat_id = ? AND tienda_id = ?",
+            (str(chat_id), tienda_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def es_seguidor(chat_id, tienda_id):
+    conn = _connect()
+    try:
+        row = conn.execute(
+            "SELECT 1 FROM seguidores WHERE chat_id = ? AND tienda_id = ?",
+            (str(chat_id), tienda_id),
+        ).fetchone()
+    finally:
+        conn.close()
+    return row is not None
+
+
+def get_tiendas_seguidas(chat_id):
+    """Tiendas que sigue un cliente (dicts de tienda)."""
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            """SELECT t.* FROM tiendas t JOIN seguidores s ON s.tienda_id = t.id
+               WHERE s.chat_id = ? AND t.activa = 1 ORDER BY t.nombre""",
+            (str(chat_id),),
+        ).fetchall()
+    finally:
+        conn.close()
+    return [dict(r) for r in rows]
+
+
+def get_seguidores_ids(tienda_id):
+    """chat_ids que siguen a una tienda (destinatarios de sus ofertas)."""
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            "SELECT chat_id FROM seguidores WHERE tienda_id = ?", (tienda_id,)
+        ).fetchall()
+    finally:
+        conn.close()
+    return [r["chat_id"] for r in rows]
+
+
+# ----------------------------------------------------------------- ofertas ---
+
+def guardar_oferta(tienda_id, texto):
+    conn = _connect()
+    try:
+        conn.execute(
+            "INSERT INTO ofertas (tienda_id, texto, created_at) VALUES (?, ?, ?)",
+            (tienda_id, texto, _now()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def ultima_oferta(tienda_id):
+    conn = _connect()
+    try:
+        row = conn.execute(
+            "SELECT texto, created_at FROM ofertas WHERE tienda_id = ? ORDER BY id DESC LIMIT 1",
+            (tienda_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+    return dict(row) if row else None
+
+
+# ----------------------------------------------------------------- reseñas ---
+
+def guardar_resena(tienda_id, chat_id, estrellas):
+    """Guarda/actualiza la valoración (1-5) de un cliente sobre una tienda."""
+    estrellas = max(1, min(5, int(estrellas)))
+    conn = _connect()
+    try:
+        conn.execute(
+            """INSERT INTO resenas (tienda_id, chat_id, estrellas, created_at)
+               VALUES (?, ?, ?, ?)
+               ON CONFLICT(tienda_id, chat_id) DO UPDATE SET
+                   estrellas = excluded.estrellas, created_at = excluded.created_at""",
+            (tienda_id, str(chat_id), estrellas, _now()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def media_valoracion(tienda_id):
+    conn = _connect()
+    try:
+        row = conn.execute(
+            "SELECT ROUND(AVG(estrellas),1) media, COUNT(*) n FROM resenas WHERE tienda_id = ?",
+            (tienda_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+    return {"media": row["media"], "n": row["n"]}

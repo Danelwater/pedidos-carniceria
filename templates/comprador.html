@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <title>Comprar · Carnicerías</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    {% include "_pwa.html" %}
+
+</head>
+<body>
+    <header class="topbar"><span class="logo">🥩 Carnicerías</span></header>
+    <main class="auth">
+        <h1>Comprar carne 🛒</h1>
+        <p class="ayuda">Por ahora se compra desde nuestro bot de Telegram: eliges
+            carnicería, ves precios y ofertas, y haces tu pedido en un momento.
+            Tus pedidos y valoraciones se guardan para la próxima vez.</p>
+
+        <a href="https://t.me/Carniceria_prueba_bot" class="btn-enviar"
+           style="display:block; text-align:center; text-decoration:none;">
+            Abrir el bot de Telegram
+        </a>
+
+        <p class="ayuda" style="margin-top:16px;">Muy pronto tendrás también una app
+            para comprar con tu cuenta y ver tu historial. 🚀</p>
+        <p class="auth-alt"><a href="{{ url_for('inicio') }}">← Volver</a></p>
+    </main>
+</body>
+</html>

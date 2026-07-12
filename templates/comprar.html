@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <title>Contratar · Carnicerías</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    {% include "_pwa.html" %}
+
+</head>
+<body>
+    <header class="topbar"><span class="logo">🥩 Carnicerías</span></header>
+    <main class="auth">
+        <h1>Contrata el servicio para tu carnicería</h1>
+        <p class="ayuda">Gestiona pedidos, catálogo y ofertas por Telegram. Obtén tu
+            licencia y date de alta en un minuto.</p>
+
+        <div class="precio-caja">
+            <div class="precio-label">Precio de la licencia</div>
+            <div class="precio-valor">{{ '%.2f'|format(precio) }} €
+                {% if precio_base and precio < precio_base %}
+                    <span class="precio-tachado">{{ '%.2f'|format(precio_base) }} €</span>
+                {% endif %}
+            </div>
+        </div>
+
+        {% if aviso %}<p class="banner">{{ aviso }}</p>{% endif %}
+        {% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+        <form method="post" class="auth-form">
+            <label>¿Tienes un código de descuento? (opcional)
+                <input type="text" name="descuento" placeholder="Introduce tu código"
+                       value="{{ descuento_codigo or '' }}">
+            </label>
+            <button type="submit" name="accion" value="aplicar" class="btn-guardar" style="min-height:52px;">
+                Aplicar descuento
+            </button>
+            <button type="submit" name="accion" value="comprar" class="btn-enviar">
+                {% if precio == 0 %}Obtener licencia gratis{% else %}Pagar {{ '%.2f'|format(precio) }} € y obtener licencia{% endif %}
+            </button>
+        </form>
+        <p class="ayuda" style="margin-top:14px;">El pago está simulado por ahora
+            (se conectará a Stripe). Al continuar recibirás tu código de licencia.</p>
+        <p class="auth-alt">¿Ya tienes licencia? <a href="{{ url_for('registro') }}">Date de alta</a></p>
+    </main>
+</body>
+</html>

@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="section-head">
+    <h1>Catálogo</h1>
+</div>
+<p class="ayuda">Cambia el precio o el stock y pulsa guardar. Si se acaba algo,
+desactívalo y el bot dejará de ofrecerlo.</p>
+
+<details class="nuevo">
+    <summary>➕ Añadir un producto</summary>
+    <form method="post" action="{{ url_for('nuevo_producto') }}" class="nuevo-form">
+        <label>Nombre
+            <input type="text" name="nombre" required placeholder="Ej.: Solomillo de ternera">
+        </label>
+        <div class="nuevo-fila">
+            <label>Precio (€/kg)
+                <input type="text" inputmode="decimal" name="precio" required placeholder="0,00">
+            </label>
+            <label>Stock (kg)
+                <input type="text" inputmode="decimal" name="stock" required placeholder="0">
+            </label>
+        </div>
+        <button type="submit" class="btn-enviar">Añadir al catálogo</button>
+    </form>
+</details>
+
+{% if not productos %}
+    <p class="empty">Todavía no tienes productos. Añade el primero arriba ⬆️</p>
+{% endif %}
+
+<ul class="cards">
+{% for p in productos %}
+    <li class="prod {{ 'inactivo' if not p.activo }}">
+        <div class="prod-cabecera">
+            <span class="prod-nombre">{{ p.nombre }}</span>
+            {% if p.activo %}
+                <span class="estado on">A la venta</span>
+            {% else %}
+                <span class="estado off">Desactivado</span>
+            {% endif %}
+        </div>
+
+        <div class="prod-campos">
+            <form method="post" action="{{ url_for('editar_precio', pid=p.id) }}" class="campo">
+                <label>Precio (€/kg)</label>
+                <div class="campo-fila">
+                    <input type="text" inputmode="decimal" name="precio"
+                           value="{{ '%.2f'|format(p.precio_kg) }}">
+                    <button type="submit" class="btn-guardar">Guardar</button>
+                </div>
+            </form>
+
+            <form method="post" action="{{ url_for('editar_stock', pid=p.id) }}" class="campo">
+                <label>Stock (kg)</label>
+                <div class="campo-fila">
+                    <input type="text" inputmode="decimal" name="stock"
+                           value="{{ '%g'|format(p.stock_kg) }}">
+                    <button type="submit" class="btn-guardar">Guardar</button>
+                </div>
+            </form>
+        </div>
+
+        <form method="post" action="{{ url_for('cambiar_activo', pid=p.id) }}">
+            {% if p.activo %}
+                <button type="submit" class="btn-toggle desactivar">Desactivar producto</button>
+            {% else %}
+                <button type="submit" class="btn-toggle activar">Activar producto</button>
+            {% endif %}
+        </form>
+    </li>
+{% endfor %}
+</ul>
+
+{% endblock %}

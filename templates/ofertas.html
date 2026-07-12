@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="section-head">
+    <h1>Ofertas</h1>
+</div>
+
+{% if aviso %}
+    <p class="banner">✅ Enviada a {{ aviso.enviados }} de {{ aviso.total }} clientes.</p>
+{% endif %}
+
+<p class="ayuda">Todo lo que envíes llega firmado como <strong>{{ tienda.nombre }}</strong>,
+para que tus clientes sepan que es tuyo. Se manda a {{ n_clientes }} cliente(s).</p>
+
+<div class="section-head sub"><h2>Poner un producto en oferta</h2></div>
+{% if productos %}
+    <ul class="cards">
+    {% for p in productos %}
+        <li class="prod">
+            <div class="prod-cabecera">
+                <span class="prod-nombre">{{ p.nombre }}</span>
+                <span class="estado on">{{ '%.2f'|format(p.precio_kg) }} €/kg</span>
+            </div>
+            <form method="post" action="{{ url_for('oferta_producto') }}" class="campo">
+                <input type="hidden" name="producto_id" value="{{ p.id }}">
+                <label>Nuevo precio de oferta (€/kg)</label>
+                <div class="campo-fila">
+                    <input type="text" inputmode="decimal" name="precio"
+                           placeholder="{{ '%.2f'|format(p.precio_kg) }}">
+                    <button type="submit" class="btn-enviar" style="padding:0 16px; min-height:48px;">
+                        Ofertar y avisar
+                    </button>
+                </div>
+            </form>
+        </li>
+    {% endfor %}
+    </ul>
+{% else %}
+    <p class="ayuda">Aún no tienes productos. Añádelos en la pestaña Catálogo.</p>
+{% endif %}
+
+<div class="section-head sub"><h2>Descuento a todo el catálogo</h2></div>
+<p class="ayuda">Rebaja de golpe el precio de todos tus productos y avisa a tus clientes.</p>
+<form method="post" action="{{ url_for('oferta_global') }}" class="oferta-form">
+    <div class="campo-fila">
+        <select name="tipo" class="btn-guardar" style="flex:1; min-height:52px;">
+            <option value="porcentaje">% de descuento</option>
+            <option value="fijo">€ menos por kilo</option>
+        </select>
+        <input type="text" inputmode="decimal" name="valor" required placeholder="Ej.: 10"
+               style="flex:1; border:1px solid var(--borde); border-radius:10px; padding:12px; text-align:center; font-weight:700;">
+    </div>
+    <button type="submit" class="btn-enviar">Aplicar a todo y avisar</button>
+</form>
+
+<div class="section-head sub"><h2>Mensaje libre</h2></div>
+<form method="post" action="{{ url_for('enviar_oferta') }}" class="oferta-form">
+    <textarea name="texto" rows="3" required
+              placeholder="Ej.: ¡Hoy tenemos cordero fresco recién llegado!"></textarea>
+    <button type="submit" class="btn-enviar">📣 Enviar mensaje a todos</button>
+</form>
+
+{% endblock %}

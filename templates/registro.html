@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <title>Alta de tienda · Carnicería</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    {% include "_pwa.html" %}
+
+</head>
+<body>
+    <header class="topbar"><span class="logo">🥩 Carnicerías</span></header>
+    <main class="auth">
+        <h1>Dar de alta mi carnicería</h1>
+        <p class="ayuda">Rellena tus datos y el código de licencia que has recibido
+            al contratar el servicio.</p>
+        {% if error %}<p class="error">{{ error }}</p>{% endif %}
+        <form method="post" class="auth-form">
+            <label>Nombre de la carnicería
+                <input type="text" name="nombre" required value="{{ datos.nombre if datos else '' }}">
+            </label>
+            <label>Dirección
+                <input type="text" name="direccion" required value="{{ datos.direccion if datos else '' }}">
+            </label>
+            <label>Email
+                <input type="email" name="email" required value="{{ datos.email if datos else '' }}">
+            </label>
+            <label>Contraseña
+                <input type="password" name="password" id="pass" required>
+            </label>
+            <label class="ver-pass">
+                <input type="checkbox"
+                       onclick="document.getElementById('pass').type = this.checked ? 'text' : 'password'">
+                Ver contraseña
+            </label>
+            <label>Código de licencia
+                <input type="text" name="licencia" required placeholder="CARNI-2026-XXX"
+                       value="{{ datos.licencia if datos else '' }}">
+            </label>
+            <button type="submit" class="btn-enviar">Crear mi tienda</button>
+        </form>
+        <p class="auth-alt">¿Ya tienes cuenta?
+            <a href="{{ url_for('login') }}">Entrar</a>
+        </p>
+        <p class="auth-alt">¿No tienes licencia todavía?
+            <a href="{{ url_for('comprar') }}">Contrátala aquí</a>
+        </p>
+    </main>
+</body>
+</html>

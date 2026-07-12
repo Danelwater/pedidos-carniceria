@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="section-head">
+    <h1>Pedidos pendientes</h1>
+    <span class="badge">{{ pendientes|length }}</span>
+</div>
+
+{% if pendientes %}
+    <ul class="cards">
+    {% for p in pendientes %}
+        <li class="card">
+            <div class="card-body">
+                <div class="cliente">{{ p.cliente }}</div>
+                <div class="detalle">
+                    <span class="cantidad">{{ '%g'|format(p.cantidad_kg) }} kg</span>
+                    <span class="producto">{{ p.producto_nombre }}</span>
+                </div>
+            </div>
+            <form method="post" action="{{ url_for('marcar_listo', pedido_id=p.id) }}">
+                <button type="submit" class="btn-listo">✓ Listo</button>
+            </form>
+        </li>
+    {% endfor %}
+    </ul>
+{% else %}
+    <p class="empty">No hay pedidos pendientes 🎉</p>
+{% endif %}
+
+{% if listos %}
+<div class="section-head sub">
+    <h2>Ya preparados</h2>
+</div>
+<ul class="cards">
+{% for p in listos %}
+    <li class="card done">
+        <div class="card-body">
+            <div class="cliente">{{ p.cliente }}</div>
+            <div class="detalle">
+                <span class="cantidad">{{ '%g'|format(p.cantidad_kg) }} kg</span>
+                <span class="producto">{{ p.producto_nombre }}</span>
+            </div>
+        </div>
+        <span class="tag">Listo</span>
+    </li>
+{% endfor %}
+</ul>
+{% endif %}
+
+{% endblock %}

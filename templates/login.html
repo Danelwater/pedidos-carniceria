@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <title>Entrar · Carnicería</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    {% include "_pwa.html" %}
+
+</head>
+<body>
+    <header class="topbar"><span class="logo">🥩 Carnicerías</span></header>
+    <main class="auth">
+        <h1>Entrar</h1>
+        {% if error %}<p class="error">{{ error }}</p>{% endif %}
+        <form method="post" class="auth-form">
+            <label>Email
+                <input type="email" name="email" required autocomplete="username">
+            </label>
+            <label>Contraseña
+                <input type="password" name="password" id="pass" required autocomplete="current-password">
+            </label>
+            <label class="ver-pass">
+                <input type="checkbox"
+                       onclick="document.getElementById('pass').type = this.checked ? 'text' : 'password'">
+                Ver contraseña
+            </label>
+            <button type="submit" class="btn-enviar">Entrar</button>
+        </form>
+        <p class="auth-alt">¿Aún no tienes tienda?
+            <a href="{{ url_for('comprar') }}">Contrata tu licencia</a>
+        </p>
+    </main>
+</body>
+</html>

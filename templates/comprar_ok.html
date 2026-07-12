@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <title>Licencia lista · Carnicerías</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    {% include "_pwa.html" %}
+
+</head>
+<body>
+    <header class="topbar"><span class="logo">🥩 Carnicerías</span></header>
+    <main class="auth">
+        <h1>¡Licencia lista! 🎉</h1>
+        <p class="banner">
+            {% if precio == 0 %}Licencia gratuita generada.{% else %}Pago simulado de {{ '%.2f'|format(precio) }} € correcto.{% endif %}
+            {% if descuento %} (descuento «{{ descuento.codigo }}» aplicado){% endif %}
+        </p>
+
+        <div class="precio-caja">
+            <div class="precio-label">Tu código de licencia</div>
+            <div class="precio-valor" style="font-size:1.6rem; letter-spacing:1px;">{{ licencia }}</div>
+        </div>
+
+        <p class="ayuda">Guárdalo. Ahora date de alta con este código para crear tu tienda.</p>
+        <a href="{{ url_for('registro') }}" class="btn-enviar" style="display:block; text-align:center; text-decoration:none;">
+            Dar de alta mi carnicería
+        </a>
+    </main>
+</body>
+</html>

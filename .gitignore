@@ -1,0 +1,13 @@
+.env
+*.db
+*.db-wal
+*.db-shm
+__pycache__/
+*.pyc
+.venv/
+venv/
+.DS_Store
+
+# copias/backups locales
+carniceria_backup_singletenant.db
+carniceria_pre_saas.db
