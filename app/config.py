@@ -17,8 +17,15 @@ def _env(nombre, defecto=""):
     return os.getenv(nombre, defecto).strip()
 
 
+def _token(nombre):
+    """El token de Telegram no lleva espacios: nos quedamos solo con el primer
+    trozo, así ignoramos saltos de línea o basura pegada sin querer al final."""
+    partes = os.getenv(nombre, "").split()
+    return partes[0] if partes else ""
+
+
 # Credenciales / ajustes.
-TELEGRAM_BOT_TOKEN = _env("TELEGRAM_BOT_TOKEN")
+TELEGRAM_BOT_TOKEN = _token("TELEGRAM_BOT_TOKEN")
 # Puerto del panel web. Evitamos el 5000 porque en macOS lo ocupa AirPlay.
 ADMIN_PORT = int(os.getenv("ADMIN_PORT", "8000"))
 
