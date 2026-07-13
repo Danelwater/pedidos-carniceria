@@ -298,6 +298,27 @@ def oferta_global():
     return redirect(url_for("ofertas", enviados=enviados, total=total))
 
 
+@app.route("/estado")
+def estado():
+    """Diagnóstico: token, Telegram y base de datos."""
+    import json
+    import urllib.request
+    t = config.TELEGRAM_BOT_TOKEN
+    info = {"run_bot": config.RUN_BOT, "token_ok": len(t) == 46,
+            "base_datos": "postgres" if db.USE_PG else "sqlite"}
+    try:
+        info["tiendas"] = len(db.get_tiendas_activas())
+    except Exception as e:  # noqa: BLE001
+        info["db_error"] = str(e)
+    if t:
+        try:
+            with urllib.request.urlopen("https://api.telegram.org/bot%s/getMe" % t, timeout=10) as r:
+                info["telegram_ok"] = json.loads(r.read()).get("ok")
+        except Exception as e:  # noqa: BLE001
+            info["telegram_error"] = str(e)
+    return info
+
+
 @app.route("/sw.js")
 def service_worker():
     """Sirve el service worker desde la raíz para que controle toda la app."""

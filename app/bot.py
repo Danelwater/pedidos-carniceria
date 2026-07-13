@@ -614,15 +614,22 @@ def main():
 
 def iniciar_en_hilo():
     """Arranca el bot en un hilo aparte (para correr dentro del servicio web
-    en el hosting). Sin manejo de señales, con su propio bucle de eventos."""
+    en el hosting). Se auto-reinicia si se cae por un fallo puntual."""
     if not config.TELEGRAM_BOT_TOKEN:
         log.warning("Sin TELEGRAM_BOT_TOKEN: el bot no se arranca.")
         return
-    asyncio.set_event_loop(asyncio.new_event_loop())
-    log.info("Bot arrancado dentro del servicio web (hilo).")
-    construir_app().run_polling(
-        allowed_updates=Update.ALL_TYPES, stop_signals=None, close_loop=False
-    )
+    import time
+    while True:
+        try:
+            asyncio.set_event_loop(asyncio.new_event_loop())
+            log.info("Bot arrancado dentro del servicio web (hilo).")
+            construir_app().run_polling(
+                allowed_updates=Update.ALL_TYPES, stop_signals=None, close_loop=False
+            )
+            log.warning("El bot se detuvo solo; reintentando en 15s...")
+        except Exception as e:  # noqa: BLE001
+            log.error("El bot cayó (%s); reintentando en 15s...", e)
+        time.sleep(15)
 
 
 if __name__ == "__main__":

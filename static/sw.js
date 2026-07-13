@@ -1,22 +1,18 @@
-// Service worker mínimo: permite instalar la app y da un respaldo offline.
-const CACHE = "carniceria-v2";
-const ASSETS = ["/static/style.css", "/static/icon-192.png", "/static/manifest.json"];
+// Service worker mínimo y seguro.
+// La app necesita conexión (es online), así que NO cacheamos páginas: dejamos
+// que el navegador vaya siempre a la red. Solo mantenemos el SW para que la app
+// se pueda instalar. Además borramos cachés antiguas que pudieran quedar.
+const VERSION = "carniceria-v3";
 
-self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
-});
+self.addEventListener("install", () => self.skipWaiting());
 
 self.addEventListener("activate", (e) => {
   e.waitUntil(
-    caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+    caches.keys()
+      .then((ks) => Promise.all(ks.map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
 
-// Red primero; si no hay conexión, tira de la caché.
-self.addEventListener("fetch", (e) => {
-  if (e.request.method !== "GET") return;
-  e.respondWith(
-    fetch(e.request).catch(() => caches.match(e.request).then((r) => r || caches.match("/static/style.css")))
-  );
-});
+// Handler vacío: el navegador gestiona las peticiones con normalidad (red).
+self.addEventListener("fetch", () => {});
