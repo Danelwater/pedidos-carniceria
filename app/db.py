@@ -512,6 +512,22 @@ def toggle_producto_activo(producto_id):
     return row["activo"] if row else None
 
 
+def nombres_productos_disponibles():
+    """Nombres únicos de productos disponibles (activos, con stock) en cualquier
+    carnicería activa. Para ofrecerlos como botones en el bot."""
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            """SELECT DISTINCT p.nombre
+               FROM productos p JOIN tiendas t ON t.id = p.tienda_id
+               WHERE t.activa = 1 AND p.activo = 1 AND p.stock_kg > 0
+               ORDER BY p.nombre"""
+        ).fetchall()
+    finally:
+        conn.close()
+    return [r["nombre"] for r in rows]
+
+
 def buscar_producto_en_tiendas(nombre):
     """Busca un producto (por nombre parcial) en todas las tiendas activas y lo
     devuelve ordenado del más barato al más caro. Para recomendar dónde comprar."""

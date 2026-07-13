@@ -146,41 +146,46 @@ async def dejar_seguir_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # ------------------------------------------------- buscar (recomendación) ---
 
 async def buscar(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(
-        "¿Qué producto buscas? Escríbelo y te digo en qué carnicería está más "
-        "barato (por ejemplo: «ternera» o «lomo»)."
-    )
-    return BUSCAR
-
-
-async def buscar_resultado(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    termino = update.message.text.strip()
-    resultados = db.buscar_producto_en_tiendas(termino)
-    if not resultados:
+    """Muestra los productos disponibles como botones (sin escribir nada)."""
+    nombres = db.nombres_productos_disponibles()
+    if not nombres:
         await update.message.reply_text(
-            f"No he encontrado «{termino}» en ninguna carnicería. Prueba con otro nombre."
+            "Ahora mismo no hay productos disponibles en ninguna carnicería."
         )
-        return ConversationHandler.END
+        return
+    botones = [[InlineKeyboardButton(n, callback_data=f"busca:{n}")] for n in nombres]
+    await update.message.reply_text(
+        "¿Qué producto buscas? Toca uno y te digo dónde está más barato:",
+        reply_markup=InlineKeyboardMarkup(botones),
+    )
 
-    lineas = [f"🔎 *{termino}* — de más barato a más caro:\n"]
+
+async def buscar_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    nombre = query.data.split(":", 1)[1]
+    resultados = db.buscar_producto_en_tiendas(nombre)
+    if not resultados:
+        await query.edit_message_text(f"Ya no queda «{nombre}» disponible.")
+        return
+
+    lineas = [f"🔎 *{nombre}* — de más barato a más caro:\n"]
     botones = []
     vistas = set()
     for r in resultados[:8]:
         val = _estrellas(r.get("media"))
         lineas.append(
-            f"• *{r['precio_kg']:.2f} €/kg* — {r['nombre']} en {r['tienda']} "
-            f"({r['direccion']}, {val})"
+            f"• *{r['precio_kg']:.2f} €/kg* — en {r['tienda']} ({r['direccion']}, {val})"
         )
         if r["tienda_id"] not in vistas:
             vistas.add(r["tienda_id"])
             botones.append([InlineKeyboardButton(
                 f"Comprar en {r['tienda']} · {r['precio_kg']:.2f} €/kg",
                 callback_data=f"tienda:{r['tienda_id']}")])
-    await update.message.reply_text(
+    await query.edit_message_text(
         "\n".join(lineas), parse_mode="Markdown",
         reply_markup=InlineKeyboardMarkup(botones),
     )
-    return ConversationHandler.END
 
 
 # ------------------------------------------------------ catálogo / ofertas ---
@@ -578,12 +583,6 @@ def construir_app():
         fallbacks=[CommandHandler("cancelar", cancelar)],
     )
 
-    conv_buscar = ConversationHandler(
-        entry_points=[CommandHandler("buscar", buscar)],
-        states={BUSCAR: [MessageHandler(filters.TEXT & ~filters.COMMAND, buscar_resultado)]},
-        fallbacks=[CommandHandler("cancelar", cancelar)],
-    )
-
     app.add_handler(TypeHandler(Update, _registrar_y_log), group=-1)
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("tiendas", tiendas))
@@ -592,11 +591,12 @@ def construir_app():
     app.add_handler(CommandHandler("ofertas", ofertas))
     app.add_handler(CommandHandler("historial", historial))
     app.add_handler(CommandHandler("valorar", valorar))
+    app.add_handler(CommandHandler("buscar", buscar))
     app.add_handler(CallbackQueryHandler(elegir_tienda, pattern=r"^tienda:\d+$"))
+    app.add_handler(CallbackQueryHandler(buscar_cb, pattern=r"^busca:"))
     app.add_handler(CallbackQueryHandler(dejar_seguir_cb, pattern=r"^dejar:\d+$"))
     app.add_handler(CallbackQueryHandler(valorar_cb, pattern=r"^estrellas:\d$"))
     app.add_handler(conv_pedido)
-    app.add_handler(conv_buscar)
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, chat_ia))
     app.add_error_handler(on_error)
     return app
