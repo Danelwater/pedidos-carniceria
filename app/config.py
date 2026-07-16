@@ -35,6 +35,10 @@ SECRET_KEY = _env("SECRET_KEY", "carniceria-secreto-dev-cambiar")
 # Precio de la licencia (€). De momento el pago es simulado; luego irá por Stripe.
 LICENCIA_PRECIO = float(os.getenv("LICENCIA_PRECIO", "15"))
 
+# Contraseña para la zona de gestión de descuentos (solo tú, el dueño). Ponla en
+# el hosting como ADMIN_KEY; si está vacía, la zona /gestion queda deshabilitada.
+ADMIN_KEY = _env("ADMIN_KEY")
+
 # Base de datos en la nube (Postgres) para producción. Si está vacía, se usa
 # SQLite local (desarrollo). En el hosting se pone DATABASE_URL de Supabase.
 DATABASE_URL = _env("DATABASE_URL")

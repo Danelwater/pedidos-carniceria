@@ -27,6 +27,9 @@
     {% for p in productos %}
         <li class="prod">
             <div class="prod-cabecera">
+                {% if p.id in con_foto %}
+                    <img class="prod-foto-mini" src="{{ url_for('foto', pid=p.id) }}" alt="{{ p.nombre }}">
+                {% endif %}
                 <span class="prod-nombre">{{ p.nombre }}</span>
                 <span class="estado on">{{ '%.2f'|format(p.precio_kg) }} €/kg</span>
             </div>
@@ -46,5 +49,38 @@
 {% else %}
     <p class="empty">Esta carnicería no tiene productos disponibles ahora mismo.</p>
 {% endif %}
+
+<div class="section-head sub">
+    <h2>Opiniones {% if valoracion.media %}({{ valoracion.media }}⭐ · {{ valoracion.n }}){% endif %}</h2>
+</div>
+{% if resenas %}
+    <ul class="cards">
+    {% for r in resenas %}
+        <li class="card"><div class="card-body">
+            <div class="cliente">{{ '⭐' * r.estrellas }}</div>
+            <div class="meta">{{ r.comentario }}</div>
+        </div></li>
+    {% endfor %}
+    </ul>
+{% else %}
+    <p class="ayuda">Aún no hay opiniones. ¡Sé el primero!</p>
+{% endif %}
+
+<details class="nuevo">
+    <summary>✍️ Valorar esta carnicería</summary>
+    <form method="post" action="{{ url_for('valorar_web', tid=tienda.id) }}" class="nuevo-form">
+        <label>¿Cuántas estrellas?
+            <select name="estrellas" required>
+                <option value="5">⭐⭐⭐⭐⭐ (5)</option>
+                <option value="4">⭐⭐⭐⭐ (4)</option>
+                <option value="3">⭐⭐⭐ (3)</option>
+                <option value="2">⭐⭐ (2)</option>
+                <option value="1">⭐ (1)</option>
+            </select>
+        </label>
+        <textarea name="comentario" rows="2" placeholder="Deja tu comentario (opcional)"></textarea>
+        <button type="submit" class="btn-enviar">Enviar valoración</button>
+    </form>
+</details>
 
 {% endblock %}

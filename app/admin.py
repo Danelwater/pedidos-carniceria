@@ -96,6 +96,7 @@ def comprador():
 
 @app.route("/c/<int:tid>")
 def tienda_publica(tid):
+    db.revisar_revert(tid)
     t = db.get_tienda(tid)
     if not t or not t["activa"]:
         return redirect(url_for("comprador"))
@@ -105,9 +106,39 @@ def tienda_publica(tid):
         "tienda_publica.html",
         tienda=t,
         productos=db.get_productos(tid, solo_con_stock=True),
+        con_foto=db.ids_con_foto(tid),
         oferta=db.ultima_oferta(tid),
+        resenas=db.get_resenas(tid, 8),
+        valoracion=db.media_valoracion(tid),
         n_carrito=n_carrito,
     )
+
+
+@app.route("/c/<int:tid>/valorar", methods=["POST"])
+def valorar_web(tid):
+    estrellas = request.form.get("estrellas", type=int)
+    comentario = request.form.get("comentario")
+    if estrellas and 1 <= estrellas <= 5 and db.get_tienda(tid):
+        db.guardar_resena(tid, _web_id(), estrellas, comentario)
+    return redirect(url_for("tienda_publica", tid=tid))
+
+
+@app.route("/c/repetir/<int:pedido_id>", methods=["POST"])
+def repetir_pedido(pedido_id):
+    p = db.get_pedido(pedido_id)
+    if not p or p["chat_id"] != _web_id():
+        return redirect(url_for("mis_pedidos"))
+    prod = db.get_producto(p["producto_id"])
+    if prod and prod["stock_kg"] >= p["cantidad_kg"]:
+        car = _carrito()
+        if car.get("tienda_id") != p["tienda_id"]:
+            car = {"tienda_id": p["tienda_id"], "lineas": []}
+        car["lineas"].append({
+            "producto_id": prod["id"], "nombre": prod["nombre"],
+            "precio": prod["precio_kg"], "cantidad": p["cantidad_kg"],
+        })
+        session["carrito"] = car
+    return redirect(url_for("carrito"))
 
 
 @app.route("/c/<int:tid>/agregar", methods=["POST"])
@@ -267,6 +298,7 @@ def comprar():
 @login_requerido
 def panel():
     tid = session["tienda_id"]
+    db.revisar_revert(tid)
     return render_template(
         "pedidos.html",
         tienda=_tienda_actual(),
@@ -303,12 +335,48 @@ def marcar_listo(pedido_id):
 @app.route("/catalogo")
 @login_requerido
 def catalogo():
+    tid = session["tienda_id"]
+    db.revisar_revert(tid)
     return render_template(
         "catalogo.html",
         tienda=_tienda_actual(),
-        productos=db.get_productos(session["tienda_id"]),
+        productos=db.get_productos(tid),
+        con_foto=db.ids_con_foto(tid),
         tab="catalogo",
     )
+
+
+@app.route("/producto/<int:pid>/foto", methods=["POST"])
+@login_requerido
+def subir_foto(pid):
+    if not _es_mio_producto(pid):
+        return redirect(url_for("catalogo"))
+    archivo = request.files.get("foto")
+    if archivo and archivo.filename:
+        try:
+            import base64
+            import io
+            from PIL import Image
+            img = Image.open(archivo.stream).convert("RGB")
+            img.thumbnail((600, 600))
+            buf = io.BytesIO()
+            img.save(buf, format="JPEG", quality=80)
+            datos = base64.b64encode(buf.getvalue()).decode("ascii")
+            db.set_foto(pid, datos, "image/jpeg")
+        except Exception:  # noqa: BLE001
+            pass  # si la imagen no es válida, no rompemos nada
+    return redirect(url_for("catalogo"))
+
+
+@app.route("/foto/<int:pid>")
+def foto(pid):
+    import base64
+    from flask import Response
+    f = db.get_foto(pid)
+    if not f:
+        return redirect(url_for("static", filename="icon-192-v2.png"))
+    return Response(base64.b64decode(f["datos"]), mimetype=f["mime"],
+                    headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.route("/producto/nuevo", methods=["POST"])
@@ -431,6 +499,7 @@ def oferta_global():
         return redirect(url_for("ofertas"))
     if not expira:
         return redirect(url_for("ofertas", falta=1))
+    db.programar_revert(tid, expira)   # guarda precios actuales para revertir
     db.aplicar_descuento_global(tid, tipo, valor)
     if tipo == "porcentaje":
         texto = f"🔥 ¡HOY {valor:g}% de descuento en TODOS los productos!"
@@ -438,6 +507,63 @@ def oferta_global():
         texto = f"🔥 ¡HOY {valor:g} € menos por kilo en TODOS los productos!"
     enviados, total = _difundir(tid, texto, expira)
     return redirect(url_for("ofertas", enviados=enviados, total=total))
+
+
+# --------------------------------------- QR de la tienda (para el carnicero) ---
+
+@app.route("/qr.png")
+@login_requerido
+def qr_tienda():
+    import io
+    from flask import Response
+    import qrcode
+    url = request.url_root.rstrip("/") + url_for("tienda_publica", tid=session["tienda_id"])
+    img = qrcode.make(url)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return Response(buf.getvalue(), mimetype="image/png")
+
+
+# ------------------------------------ gestión de descuentos (dueño, privado) ---
+
+@app.route("/gestion", methods=["GET", "POST"])
+def gestion():
+    db.init_db()
+    if not config.ADMIN_KEY:
+        return "Zona deshabilitada (falta ADMIN_KEY).", 403
+    if request.method == "POST" and request.form.get("clave") is not None:
+        if request.form.get("clave") == config.ADMIN_KEY:
+            session["admin"] = True
+        else:
+            return render_template("gestion.html", logueado=False, error="Contraseña incorrecta.")
+    if not session.get("admin"):
+        return render_template("gestion.html", logueado=False)
+    return render_template("gestion.html", logueado=True, descuentos=db.listar_descuentos())
+
+
+@app.route("/gestion/crear", methods=["POST"])
+def gestion_crear():
+    if not session.get("admin"):
+        return redirect(url_for("gestion"))
+    codigo = (request.form.get("codigo") or "").strip()
+    tipo = request.form.get("tipo")
+    valor = _numero(request.form.get("valor"))
+    if codigo and tipo in ("porcentaje", "fijo") and valor is not None:
+        db.crear_descuento(codigo, tipo, valor)
+    return redirect(url_for("gestion"))
+
+
+@app.route("/gestion/borrar/<codigo>", methods=["POST"])
+def gestion_borrar(codigo):
+    if session.get("admin"):
+        db.borrar_descuento(codigo)
+    return redirect(url_for("gestion"))
+
+
+@app.route("/gestion/salir")
+def gestion_salir():
+    session.pop("admin", None)
+    return redirect(url_for("gestion"))
 
 
 @app.route("/estado")

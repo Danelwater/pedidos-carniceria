@@ -1,11 +1,17 @@
 {% extends "base_cliente.html" %}
 {% set tab = 'pedidos' %}
+{% block extrahead %}<meta http-equiv="refresh" content="30">{% endblock %}
 {% block content %}
 
 <div class="section-head"><h1>Mis pedidos</h1></div>
 
 {% if ok %}
-    <p class="banner">✅ ¡Pedido confirmado! Te avisará la carnicería cuando esté listo.</p>
+    <p class="banner">✅ ¡Pedido confirmado! Te avisaremos aquí cuando esté listo.</p>
+{% endif %}
+
+{% set hay_listos = pedidos | selectattr('estado', 'equalto', 'listo') | list %}
+{% if hay_listos %}
+    <p class="banner">🎉 ¡Tienes {{ hay_listos|length }} pedido(s) LISTO(s) para recoger!</p>
 {% endif %}
 
 {% if pedidos %}
@@ -15,6 +21,9 @@
             <div class="card-body">
                 <div class="cliente">{{ '%g'|format(p.cantidad_kg) }} kg · {{ p.producto_nombre }}</div>
                 <div class="meta">{{ p.tienda }} · {{ '%.2f'|format(p.cantidad_kg * p.precio_kg) }} €</div>
+                <form method="post" action="{{ url_for('repetir_pedido', pedido_id=p.id) }}" style="margin-top:8px;">
+                    <button type="submit" class="btn-guardar">🔁 Pedir otra vez</button>
+                </form>
             </div>
             {% if p.estado == 'listo' %}
                 <span class="tag">✓ Listo</span>

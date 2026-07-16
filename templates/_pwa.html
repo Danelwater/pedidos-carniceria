@@ -13,4 +13,19 @@
       navigator.serviceWorker.register("/sw.js").catch(function () {});
     });
   }
+  // Indicador de "cargando" al navegar (para que no parezca que no responde).
+  window.addEventListener("load", function () {
+    var ov = document.createElement("div");
+    ov.id = "cargando";
+    ov.innerHTML = '<div class="spin"></div>';
+    document.body.appendChild(ov);
+    function mostrar() { ov.classList.add("visible"); }
+    document.addEventListener("click", function (e) {
+      var a = e.target.closest("a");
+      if (a && a.href && !a.target && a.origin === location.origin &&
+          a.getAttribute("href").indexOf("#") !== 0) { mostrar(); }
+    });
+    document.addEventListener("submit", function () { mostrar(); });
+    window.addEventListener("pageshow", function () { ov.classList.remove("visible"); });
+  });
 </script>

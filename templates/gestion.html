@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <title>Gestión · Carnicerías</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    {% include "_pwa.html" %}
+</head>
+<body>
+    <header class="topbar"><span class="logo">🛠️ Gestión</span></header>
+    <main class="auth">
+    {% if not logueado %}
+        <h1>Zona privada</h1>
+        {% if error %}<p class="error">{{ error }}</p>{% endif %}
+        <form method="post" class="auth-form">
+            <label>Contraseña de administración
+                <input type="password" name="clave" required>
+            </label>
+            <button type="submit" class="btn-enviar">Entrar</button>
+        </form>
+    {% else %}
+        <h1>Códigos de descuento</h1>
+
+        <details class="nuevo" open>
+            <summary>➕ Crear un código</summary>
+            <form method="post" action="{{ url_for('gestion_crear') }}" class="nuevo-form">
+                <label>Código
+                    <input type="text" name="codigo" required placeholder="Ej.: VERANO25">
+                </label>
+                <div class="nuevo-fila">
+                    <label>Tipo
+                        <select name="tipo">
+                            <option value="porcentaje">% de descuento</option>
+                            <option value="fijo">€ de descuento</option>
+                        </select>
+                    </label>
+                    <label>Valor
+                        <input type="text" inputmode="decimal" name="valor" required placeholder="25">
+                    </label>
+                </div>
+                <button type="submit" class="btn-enviar">Crear código</button>
+            </form>
+        </details>
+
+        {% if descuentos %}
+            <ul class="cards">
+            {% for d in descuentos %}
+                <li class="card">
+                    <div class="card-body">
+                        <div class="cliente">{{ d.codigo }}</div>
+                        <div class="meta">
+                            {% if d.tipo == 'porcentaje' %}{{ '%g'|format(d.valor) }}% descuento
+                            {% else %}{{ '%g'|format(d.valor) }} € menos{% endif %}
+                            · usado {{ d.usos }} veces
+                        </div>
+                    </div>
+                    <form method="post" action="{{ url_for('gestion_borrar', codigo=d.codigo) }}">
+                        <button type="submit" class="btn-quitar">Borrar</button>
+                    </form>
+                </li>
+            {% endfor %}
+            </ul>
+        {% else %}
+            <p class="empty">No hay códigos. Crea el primero arriba.</p>
+        {% endif %}
+
+        <p class="auth-alt"><a href="{{ url_for('gestion_salir') }}">Cerrar sesión</a></p>
+    {% endif %}
+    </main>
+</body>
+</html>

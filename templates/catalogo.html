@@ -25,6 +25,16 @@ desactívalo y el bot dejará de ofrecerlo.</p>
     </form>
 </details>
 
+<details class="nuevo">
+    <summary>📱 Mi código QR (para el mostrador)</summary>
+    <div style="text-align:center; padding-bottom:14px;">
+        <img src="{{ url_for('qr_tienda') }}" alt="QR de tu tienda"
+             style="width:200px; height:200px; border:1px solid var(--borde); border-radius:12px;">
+        <p class="ayuda">Imprímelo y ponlo en tu carnicería: los clientes lo escanean
+            y entran directos a pedirte a ti.</p>
+    </div>
+</details>
+
 {% if not productos %}
     <p class="empty">Todavía no tienes productos. Añade el primero arriba ⬆️</p>
 {% endif %}
@@ -39,6 +49,19 @@ desactívalo y el bot dejará de ofrecerlo.</p>
             {% else %}
                 <span class="estado off">Desactivado</span>
             {% endif %}
+        </div>
+
+        <div class="prod-foto">
+            {% if p.id in con_foto %}
+                <img src="{{ url_for('foto', pid=p.id) }}?v={{ range(1,99999)|random }}" alt="{{ p.nombre }}">
+            {% endif %}
+            <form method="post" action="{{ url_for('subir_foto', pid=p.id) }}" enctype="multipart/form-data" class="foto-form">
+                <label class="btn-guardar" style="cursor:pointer;">
+                    {{ '📷 Cambiar foto' if p.id in con_foto else '📷 Añadir foto' }}
+                    <input type="file" name="foto" accept="image/*" style="display:none;"
+                           onchange="this.form.submit()">
+                </label>
+            </form>
         </div>
 
         <div class="prod-campos">

@@ -12,6 +12,7 @@ Modelo:
 Una conexión por llamada; WAL activado para lecturas del panel mientras el bot
 escribe.
 """
+import json
 import os
 import secrets
 import sqlite3
@@ -153,6 +154,8 @@ def _migraciones(conn):
         conn.execute("ALTER TABLE ofertas ADD COLUMN expira_en TEXT")
     if not _columna_existe(conn, "tiendas", "abierta"):
         conn.execute("ALTER TABLE tiendas ADD COLUMN abierta INTEGER NOT NULL DEFAULT 1")
+    if not _columna_existe(conn, "resenas", "comentario"):
+        conn.execute("ALTER TABLE resenas ADD COLUMN comentario TEXT")
 
 
 def _now():
@@ -248,8 +251,27 @@ def init_db():
                 tienda_id  INTEGER NOT NULL REFERENCES tiendas(id),
                 chat_id    TEXT NOT NULL,
                 estrellas  INTEGER NOT NULL,
+                comentario TEXT,
                 created_at TEXT NOT NULL,
                 UNIQUE (tienda_id, chat_id)
+            );
+
+            -- Foto de un producto (guardada en base64 para que persista en la
+            -- nube aunque el hosting borre los archivos al reiniciar).
+            CREATE TABLE IF NOT EXISTS producto_fotos (
+                producto_id INTEGER PRIMARY KEY REFERENCES productos(id),
+                datos       TEXT NOT NULL,
+                mime        TEXT NOT NULL,
+                created_at  TEXT NOT NULL
+            );
+
+            -- Precios originales guardados para revertir un descuento global
+            -- cuando su oferta caduque.
+            CREATE TABLE IF NOT EXISTS revertir_precios (
+                tienda_id  INTEGER PRIMARY KEY REFERENCES tiendas(id),
+                expira_en  TEXT NOT NULL,
+                datos      TEXT NOT NULL,   -- JSON: [[producto_id, precio], ...]
+                created_at TEXT NOT NULL
             );
 
             CREATE TABLE IF NOT EXISTS descuentos (
@@ -889,21 +911,38 @@ def ultima_oferta(tienda_id):
 
 # ----------------------------------------------------------------- reseñas ---
 
-def guardar_resena(tienda_id, chat_id, estrellas):
-    """Guarda/actualiza la valoración (1-5) de un cliente sobre una tienda."""
+def guardar_resena(tienda_id, chat_id, estrellas, comentario=None):
+    """Guarda/actualiza la valoración (1-5) y un comentario opcional."""
     estrellas = max(1, min(5, int(estrellas)))
+    comentario = (comentario or "").strip() or None
     conn = _connect()
     try:
         conn.execute(
-            """INSERT INTO resenas (tienda_id, chat_id, estrellas, created_at)
-               VALUES (?, ?, ?, ?)
+            """INSERT INTO resenas (tienda_id, chat_id, estrellas, comentario, created_at)
+               VALUES (?, ?, ?, ?, ?)
                ON CONFLICT(tienda_id, chat_id) DO UPDATE SET
-                   estrellas = excluded.estrellas, created_at = excluded.created_at""",
-            (tienda_id, str(chat_id), estrellas, _now()),
+                   estrellas = excluded.estrellas, comentario = excluded.comentario,
+                   created_at = excluded.created_at""",
+            (tienda_id, str(chat_id), estrellas, comentario, _now()),
         )
         conn.commit()
     finally:
         conn.close()
+
+
+def get_resenas(tienda_id, limite=20):
+    """Reseñas con comentario de una tienda, de la más reciente a la más antigua."""
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            """SELECT estrellas, comentario, created_at FROM resenas
+               WHERE tienda_id = ? AND comentario IS NOT NULL
+               ORDER BY id DESC LIMIT ?""",
+            (tienda_id, limite),
+        ).fetchall()
+    finally:
+        conn.close()
+    return [dict(r) for r in rows]
 
 
 def media_valoracion(tienda_id):
@@ -916,3 +955,141 @@ def media_valoracion(tienda_id):
     finally:
         conn.close()
     return {"media": row["media"], "n": row["n"]}
+
+
+# ------------------------------------------------------ fotos de productos ---
+
+def set_foto(producto_id, datos_b64, mime):
+    conn = _connect()
+    try:
+        conn.execute(
+            """INSERT INTO producto_fotos (producto_id, datos, mime, created_at)
+               VALUES (?, ?, ?, ?)
+               ON CONFLICT(producto_id) DO UPDATE SET
+                   datos = excluded.datos, mime = excluded.mime, created_at = excluded.created_at""",
+            (producto_id, datos_b64, mime, _now()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_foto(producto_id):
+    conn = _connect()
+    try:
+        row = conn.execute(
+            "SELECT datos, mime FROM producto_fotos WHERE producto_id = ?", (producto_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+    return dict(row) if row else None
+
+
+def ids_con_foto(tienda_id):
+    """IDs de productos de una tienda que tienen foto (para mostrar el icono)."""
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            """SELECT f.producto_id FROM producto_fotos f
+               JOIN productos p ON p.id = f.producto_id WHERE p.tienda_id = ?""",
+            (tienda_id,),
+        ).fetchall()
+    finally:
+        conn.close()
+    return {r["producto_id"] for r in rows}
+
+
+# ----------------------------------------------- descuentos (gestión) ---
+
+def crear_descuento(codigo, tipo, valor):
+    conn = _connect()
+    try:
+        conn.execute(
+            """INSERT INTO descuentos (codigo, tipo, valor, activo, usos, created_at)
+               VALUES (?, ?, ?, 1, 0, ?)
+               ON CONFLICT(codigo) DO UPDATE SET
+                   tipo = excluded.tipo, valor = excluded.valor, activo = 1""",
+            (codigo.strip().upper(), tipo, valor, _now()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def listar_descuentos():
+    conn = _connect()
+    try:
+        rows = conn.execute("SELECT * FROM descuentos ORDER BY codigo").fetchall()
+    finally:
+        conn.close()
+    return [dict(r) for r in rows]
+
+
+def borrar_descuento(codigo):
+    conn = _connect()
+    try:
+        conn.execute("DELETE FROM descuentos WHERE codigo = ?", (codigo.strip().upper(),))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+# ------------------------------------ revertir descuento global al caducar ---
+
+def programar_revert(tienda_id, expira_en):
+    """Guarda los precios ACTUALES de la tienda para poder restaurarlos cuando
+    caduque el descuento global. Si ya hay uno pendiente, conserva los precios
+    originales (no los ya rebajados) y solo actualiza la fecha."""
+    conn = _connect()
+    try:
+        existe = conn.execute(
+            "SELECT 1 FROM revertir_precios WHERE tienda_id = ?", (tienda_id,)
+        ).fetchone()
+        if existe:
+            conn.execute(
+                "UPDATE revertir_precios SET expira_en = ? WHERE tienda_id = ?",
+                (expira_en, tienda_id),
+            )
+        else:
+            precios = conn.execute(
+                "SELECT id, precio_kg FROM productos WHERE tienda_id = ?", (tienda_id,)
+            ).fetchall()
+            datos = json.dumps([[r["id"], r["precio_kg"]] for r in precios])
+            conn.execute(
+                "INSERT INTO revertir_precios (tienda_id, expira_en, datos, created_at) VALUES (?, ?, ?, ?)",
+                (tienda_id, expira_en, datos, _now()),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def revisar_revert(tienda_id):
+    """Si el descuento global de la tienda ya caducó, restaura los precios
+    originales. Se llama al cargar catálogo/panel/tienda."""
+    conn = _connect()
+    try:
+        row = conn.execute(
+            "SELECT expira_en, datos FROM revertir_precios WHERE tienda_id = ?",
+            (tienda_id,),
+        ).fetchone()
+        if row and row["expira_en"] <= _now():
+            for pid, precio in json.loads(row["datos"]):
+                conn.execute(
+                    "UPDATE productos SET precio_kg = ? WHERE id = ?", (precio, pid)
+                )
+            conn.execute("DELETE FROM revertir_precios WHERE tienda_id = ?", (tienda_id,))
+            conn.commit()
+    finally:
+        conn.close()
+
+
+# --------------------------------------------------- pedido (repetir) ---
+
+def get_pedido(pedido_id):
+    conn = _connect()
+    try:
+        row = conn.execute("SELECT * FROM pedidos WHERE id = ?", (pedido_id,)).fetchone()
+    finally:
+        conn.close()
+    return dict(row) if row else None
