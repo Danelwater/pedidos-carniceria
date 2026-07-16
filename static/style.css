@@ -325,6 +325,7 @@ main { max-width: 680px; margin: 0 auto; padding: 16px; }
     color: var(--texto);
 }
 .chevron { font-size: 1.8rem; color: var(--gris); flex-shrink: 0; }
+.cerrada-badge { font-size: 0.8rem; font-weight: 700; color: var(--rojo-osc); margin-left: 6px; }
 .aviso-carrito {
     display: block;
     background: var(--rojo);
@@ -348,6 +349,44 @@ main { max-width: 680px; margin: 0 auto; padding: 16px; }
     white-space: nowrap;
     flex-shrink: 0;
 }
+
+/* ---------- Estado abierto/cerrado + resumen del día ---------- */
+.estado-tienda {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-weight: 800;
+    margin-bottom: 12px;
+}
+.estado-tienda.abierta { background: #e8f5ec; color: var(--verde-osc); }
+.estado-tienda.cerrada { background: #f1e3e2; color: var(--rojo-osc); }
+.btn-abrir {
+    border: none;
+    border-radius: 10px;
+    padding: 10px 16px;
+    font-weight: 800;
+    font-size: 0.95rem;
+    cursor: pointer;
+    background: #fff;
+    color: var(--texto);
+}
+.resumen { display: flex; gap: 10px; margin-bottom: 16px; }
+.resumen-dato {
+    flex: 1;
+    background: var(--tarjeta);
+    border: 1px solid var(--borde);
+    border-radius: 12px;
+    padding: 12px 8px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+.r-num { font-size: 1.3rem; font-weight: 800; color: var(--rojo); line-height: 1.1; }
+.r-lbl { font-size: 0.75rem; color: var(--gris); font-weight: 700; }
 
 /* ---------- Selector de duración de ofertas ---------- */
 .dur {

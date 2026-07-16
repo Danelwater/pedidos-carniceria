@@ -15,7 +15,7 @@ escribe.
 import os
 import secrets
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from werkzeug.security import check_password_hash
 from werkzeug.security import generate_password_hash as _gph
@@ -151,6 +151,8 @@ def _migraciones(conn):
     """Cambios de esquema para bases de datos que ya existían."""
     if not _columna_existe(conn, "ofertas", "expira_en"):
         conn.execute("ALTER TABLE ofertas ADD COLUMN expira_en TEXT")
+    if not _columna_existe(conn, "tiendas", "abierta"):
+        conn.execute("ALTER TABLE tiendas ADD COLUMN abierta INTEGER NOT NULL DEFAULT 1")
 
 
 def _now():
@@ -191,6 +193,7 @@ def init_db():
                 email         TEXT NOT NULL UNIQUE,
                 password_hash TEXT NOT NULL,
                 activa        INTEGER NOT NULL DEFAULT 1,
+                abierta       INTEGER NOT NULL DEFAULT 1,
                 created_at    TEXT NOT NULL
             );
 
@@ -424,18 +427,58 @@ def get_tienda(tienda_id):
 
 
 def get_tiendas_activas():
-    """Tiendas activas con su valoración media, para elegir en el bot."""
+    """Tiendas activas con su valoración media, ordenadas de mejor valorada a
+    peor (las sin valoración al final)."""
     conn = _connect()
     try:
         rows = conn.execute(
             """SELECT t.*,
                       (SELECT ROUND(AVG(estrellas),1) FROM resenas r WHERE r.tienda_id=t.id) AS media,
                       (SELECT COUNT(*) FROM resenas r WHERE r.tienda_id=t.id) AS n_resenas
-               FROM tiendas t WHERE t.activa = 1 ORDER BY t.nombre"""
+               FROM tiendas t WHERE t.activa = 1
+               ORDER BY media DESC NULLS LAST, t.nombre"""
         ).fetchall()
     finally:
         conn.close()
     return [dict(r) for r in rows]
+
+
+def set_tienda_abierta(tienda_id, abierta):
+    conn = _connect()
+    try:
+        conn.execute(
+            "UPDATE tiendas SET abierta = ? WHERE id = ?",
+            (1 if abierta else 0, tienda_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def resumen_dia(tienda_id):
+    """Resumen de las últimas 24h de una tienda: nº de pedidos, ingresos y el
+    producto más pedido (en kg)."""
+    desde = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+    conn = _connect()
+    try:
+        r = conn.execute(
+            """SELECT COUNT(*) n, COALESCE(SUM(cantidad_kg * precio_kg), 0) ingresos
+               FROM pedidos WHERE tienda_id = ? AND created_at >= ?""",
+            (tienda_id, desde),
+        ).fetchone()
+        top = conn.execute(
+            """SELECT producto_nombre, SUM(cantidad_kg) kg FROM pedidos
+               WHERE tienda_id = ? AND created_at >= ?
+               GROUP BY producto_nombre ORDER BY kg DESC LIMIT 1""",
+            (tienda_id, desde),
+        ).fetchone()
+    finally:
+        conn.close()
+    return {
+        "pedidos": r["n"],
+        "ingresos": round(float(r["ingresos"] or 0), 2),
+        "top": top["producto_nombre"] if top else None,
+    }
 
 
 # --------------------------------------------------------------- productos ---

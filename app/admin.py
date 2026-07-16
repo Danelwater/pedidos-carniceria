@@ -272,8 +272,17 @@ def panel():
         tienda=_tienda_actual(),
         pendientes=db.get_pedidos(tid, "pendiente"),
         listos=db.get_pedidos(tid, "listo")[:8],
+        resumen=db.resumen_dia(tid),
         tab="pedidos",
     )
+
+
+@app.route("/abierta", methods=["POST"])
+@login_requerido
+def cambiar_abierta():
+    t = _tienda_actual()
+    db.set_tienda_abierta(session["tienda_id"], 0 if t["abierta"] else 1)
+    return redirect(url_for("panel"))
 
 
 @app.route("/listo/<int:pedido_id>", methods=["POST"])

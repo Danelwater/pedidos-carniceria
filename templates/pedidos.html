@@ -1,5 +1,21 @@
 {% extends "base.html" %}
+{% block extrahead %}<meta http-equiv="refresh" content="30">{% endblock %}
 {% block content %}
+
+<div class="estado-tienda {{ 'abierta' if tienda.abierta else 'cerrada' }}">
+    <span>{{ '🟢 Tienda ABIERTA' if tienda.abierta else '🔴 Tienda CERRADA' }}</span>
+    <form method="post" action="{{ url_for('cambiar_abierta') }}">
+        <button type="submit" class="btn-abrir">
+            {{ 'Cerrar' if tienda.abierta else 'Abrir' }}
+        </button>
+    </form>
+</div>
+
+<div class="resumen">
+    <div class="resumen-dato"><span class="r-num">{{ resumen.pedidos }}</span><span class="r-lbl">pedidos (24h)</span></div>
+    <div class="resumen-dato"><span class="r-num">{{ '%.2f'|format(resumen.ingresos) }} €</span><span class="r-lbl">ingresos (24h)</span></div>
+    <div class="resumen-dato"><span class="r-num" style="font-size:1rem;">{{ resumen.top or '—' }}</span><span class="r-lbl">más pedido</span></div>
+</div>
 
 <div class="section-head">
     <h1>Pedidos pendientes</h1>

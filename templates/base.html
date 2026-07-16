@@ -6,7 +6,7 @@
     <title>{% block title %}Carnicería{% endblock %}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     {% include "_pwa.html" %}
-
+    {% block extrahead %}{% endblock %}
 </head>
 <body>
     <header class="topbar">

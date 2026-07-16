@@ -8,6 +8,10 @@
 </div>
 <p class="ayuda">📍 {{ tienda.direccion }}</p>
 
+{% if not tienda.abierta %}
+    <p class="error">🔴 Esta carnicería está cerrada ahora mismo. Puedes mirar el catálogo, pero quizá tarden en preparar tu pedido.</p>
+{% endif %}
+
 {% if oferta %}
     <p class="banner">📣 {{ oferta.texto }}</p>
 {% endif %}

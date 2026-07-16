@@ -78,11 +78,12 @@ async def tiendas(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not lista:
         await update.message.reply_text("Todavía no hay carnicerías dadas de alta.")
         return
-    lineas = ["🏪 *Carnicerías disponibles:*\n"]
+    lineas = ["🏪 *Carnicerías* (mejor valoradas primero):\n"]
     botones = []
     for t in lista:
         val = _estrellas(t.get("media"), t.get("n_resenas"))
-        lineas.append(f"• *{t['nombre']}* — {t['direccion']} · {val}")
+        estado = "" if t.get("abierta", 1) else " · 🔴 cerrada"
+        lineas.append(f"• *{t['nombre']}* — {t['direccion']} · {val}{estado}")
         botones.append([InlineKeyboardButton(
             f"{t['nombre']}", callback_data=f"tienda:{t['id']}")])
     await update.message.reply_text(

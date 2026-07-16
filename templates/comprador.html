@@ -10,7 +10,9 @@
         <li class="card">
             <a href="{{ url_for('tienda_publica', tid=t.id) }}" class="card-link">
                 <div class="card-body">
-                    <div class="cliente">{{ t.nombre }}</div>
+                    <div class="cliente">{{ t.nombre }}
+                        {% if not t.abierta %}<span class="cerrada-badge">🔴 Cerrada</span>{% endif %}
+                    </div>
                     <div class="meta">📍 {{ t.direccion }}
                         {% if t.media %} · ⭐ {{ t.media }}{% if t.n_resenas %} ({{ t.n_resenas }}){% endif %}
                         {% else %} · sin valoraciones{% endif %}
