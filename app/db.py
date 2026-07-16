@@ -136,6 +136,23 @@ def _insert_id(conn, sql, params):
     return cur.lastrowid
 
 
+def _columna_existe(conn, tabla, columna):
+    if USE_PG:
+        row = conn.execute(
+            "SELECT 1 FROM information_schema.columns WHERE table_name = ? AND column_name = ?",
+            (tabla, columna),
+        ).fetchone()
+        return row is not None
+    cols = conn.execute("PRAGMA table_info(%s)" % tabla).fetchall()
+    return any(c["name"] == columna for c in cols)
+
+
+def _migraciones(conn):
+    """Cambios de esquema para bases de datos que ya existían."""
+    if not _columna_existe(conn, "ofertas", "expira_en"):
+        conn.execute("ALTER TABLE ofertas ADD COLUMN expira_en TEXT")
+
+
 def _now():
     return datetime.now(timezone.utc).isoformat()
 
@@ -219,6 +236,7 @@ def init_db():
                 id         INTEGER PRIMARY KEY AUTOINCREMENT,
                 tienda_id  INTEGER NOT NULL REFERENCES tiendas(id),
                 texto      TEXT NOT NULL,
+                expira_en  TEXT,
                 created_at TEXT NOT NULL
             );
 
@@ -251,6 +269,7 @@ def init_db():
             """
         )
         conn.executescript(_esquema.replace("INTEGER PRIMARY KEY AUTOINCREMENT", PK))
+        _migraciones(conn)
 
         # Siembra inicial: licencias demo + dos tiendas de ejemplo.
         if conn.execute("SELECT COUNT(*) c FROM licencias").fetchone()["c"] == 0:
@@ -797,12 +816,13 @@ def get_seguidores_ids(tienda_id):
 
 # ----------------------------------------------------------------- ofertas ---
 
-def guardar_oferta(tienda_id, texto):
+def guardar_oferta(tienda_id, texto, expira_en):
+    """Publica una oferta con su fecha de caducidad (ISO en UTC)."""
     conn = _connect()
     try:
         conn.execute(
-            "INSERT INTO ofertas (tienda_id, texto, created_at) VALUES (?, ?, ?)",
-            (tienda_id, texto, _now()),
+            "INSERT INTO ofertas (tienda_id, texto, expira_en, created_at) VALUES (?, ?, ?, ?)",
+            (tienda_id, texto, expira_en, _now()),
         )
         conn.commit()
     finally:
@@ -810,11 +830,14 @@ def guardar_oferta(tienda_id, texto):
 
 
 def ultima_oferta(tienda_id):
+    """Última oferta VIGENTE (no caducada) de una tienda, o None."""
     conn = _connect()
     try:
         row = conn.execute(
-            "SELECT texto, created_at FROM ofertas WHERE tienda_id = ? ORDER BY id DESC LIMIT 1",
-            (tienda_id,),
+            """SELECT texto, expira_en, created_at FROM ofertas
+               WHERE tienda_id = ? AND expira_en IS NOT NULL AND expira_en > ?
+               ORDER BY id DESC LIMIT 1""",
+            (tienda_id, _now()),
         ).fetchone()
     finally:
         conn.close()

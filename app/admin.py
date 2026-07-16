@@ -4,6 +4,7 @@ Cada carnicero se registra (con un código de licencia), inicia sesión y solo v
 y gestiona SU tienda: pedidos, catálogo y oferta del día.
 """
 import uuid
+from datetime import datetime, timezone
 from functools import wraps
 
 from flask import (
@@ -24,6 +25,24 @@ def _numero(valor):
     except (ValueError, AttributeError):
         return None
     return n if n >= 0 else None
+
+
+def _expira(form):
+    """Fecha de caducidad de la oferta que envía el navegador (ISO). Devuelve el
+    ISO en UTC si es válida y futura, o None si falta (no se puede lanzar sin ella)."""
+    v = (form.get("expira_en") or "").strip()
+    if not v:
+        return None
+    try:
+        dt = datetime.fromisoformat(v.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    dt = dt.astimezone(timezone.utc)
+    if dt <= datetime.now(timezone.utc):
+        return None
+    return dt.isoformat()
 
 
 def login_requerido(f):
@@ -322,11 +341,11 @@ def cambiar_activo(pid):
 
 # ------------------------------------------------------------- 3) Ofertas ---
 
-def _difundir(tid, texto):
-    """Guarda la oferta y la manda a todos los clientes de la tienda, siempre
-    firmada con el nombre de la carnicería. Devuelve (enviados, total)."""
+def _difundir(tid, texto, expira_en):
+    """Guarda la oferta (con caducidad) y la manda a los seguidores de la tienda,
+    firmada con su nombre. Devuelve (enviados, total)."""
     tienda = _tienda_actual()
-    db.guardar_oferta(tid, texto)
+    db.guardar_oferta(tid, texto, expira_en)
     mensaje = f"📣 {tienda['nombre'].upper()}\n\n{texto}"
     chat_ids = db.get_seguidores_ids(tid)   # llega a quienes SIGUEN la tienda
     enviados = sum(1 for cid in chat_ids if notify.enviar_mensaje(cid, mensaje, parse_mode=None))
@@ -347,6 +366,7 @@ def ofertas():
         oferta=db.ultima_oferta(tid),
         n_clientes=len(db.get_seguidores_ids(tid)),
         aviso=aviso,
+        falta_duracion=request.args.get("falta") is not None,
         tab="ofertas",
     )
 
@@ -357,9 +377,12 @@ def enviar_oferta():
     """Mensaje libre de oferta del día."""
     tid = session["tienda_id"]
     texto = (request.form.get("texto") or "").strip()
+    expira = _expira(request.form)
     if not texto:
         return redirect(url_for("ofertas"))
-    enviados, total = _difundir(tid, texto)
+    if not expira:
+        return redirect(url_for("ofertas", falta=1))
+    enviados, total = _difundir(tid, texto, expira)
     return redirect(url_for("ofertas", enviados=enviados, total=total))
 
 
@@ -370,9 +393,12 @@ def oferta_producto():
     tid = session["tienda_id"]
     pid = request.form.get("producto_id", type=int)
     nuevo = _numero(request.form.get("precio"))
+    expira = _expira(request.form)
     prod = db.get_producto(pid) if pid else None
     if prod is None or prod["tienda_id"] != tid or nuevo is None:
         return redirect(url_for("ofertas"))
+    if not expira:
+        return redirect(url_for("ofertas", falta=1))
     anterior = prod["precio_kg"]
     db.actualizar_precio(pid, nuevo)
     if nuevo < anterior:
@@ -380,7 +406,7 @@ def oferta_producto():
                  f"(antes {anterior:.2f} €/kg).")
     else:
         texto = f"Novedad: {prod['nombre']} a {nuevo:.2f} €/kg."
-    enviados, total = _difundir(tid, texto)
+    enviados, total = _difundir(tid, texto, expira)
     return redirect(url_for("ofertas", enviados=enviados, total=total))
 
 
@@ -391,14 +417,17 @@ def oferta_global():
     tid = session["tienda_id"]
     tipo = request.form.get("tipo")  # 'porcentaje' | 'fijo'
     valor = _numero(request.form.get("valor"))
+    expira = _expira(request.form)
     if tipo not in ("porcentaje", "fijo") or not valor:
         return redirect(url_for("ofertas"))
+    if not expira:
+        return redirect(url_for("ofertas", falta=1))
     db.aplicar_descuento_global(tid, tipo, valor)
     if tipo == "porcentaje":
         texto = f"🔥 ¡HOY {valor:g}% de descuento en TODOS los productos!"
     else:
         texto = f"🔥 ¡HOY {valor:g} € menos por kilo en TODOS los productos!"
-    enviados, total = _difundir(tid, texto)
+    enviados, total = _difundir(tid, texto, expira)
     return redirect(url_for("ofertas", enviados=enviados, total=total))
 
 

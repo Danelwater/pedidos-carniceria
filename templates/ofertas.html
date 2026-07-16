@@ -1,18 +1,63 @@
 {% extends "base.html" %}
 {% block content %}
 
-<div class="section-head">
-    <h1>Ofertas</h1>
-</div>
+<div class="section-head"><h1>Ofertas</h1></div>
 
 {% if aviso %}
-    <p class="banner">✅ Enviada a {{ aviso.enviados }} de {{ aviso.total }} clientes.</p>
+    <p class="banner">✅ Oferta lanzada a {{ aviso.enviados }} de {{ aviso.total }} clientes.</p>
+{% endif %}
+{% if falta_duracion %}
+    <p class="error">⏱️ Tienes que elegir una duración antes de lanzar la oferta.</p>
+{% endif %}
+{% if oferta %}
+    <p class="banner">📣 Oferta activa ahora: {{ oferta.texto }}</p>
 {% endif %}
 
-<p class="ayuda">Todo lo que envíes llega firmado como <strong>{{ tienda.nombre }}</strong>,
-para que tus clientes sepan que es tuyo. Se manda a {{ n_clientes }} cliente(s).</p>
+<p class="ayuda">Todo lo que lances llega firmado como <strong>{{ tienda.nombre }}</strong>
+y se manda a {{ n_clientes }} cliente(s). <strong>Toda oferta necesita una duración.</strong></p>
 
-<div class="section-head sub"><h2>Poner un producto en oferta</h2></div>
+<div class="section-head sub"><h2>1) ¿Cuánto dura la oferta?</h2></div>
+<div class="dur">
+    <div class="dur-modos">
+        <label><input type="radio" name="dur_modo" value="franja" checked> ⏱️ Franjas</label>
+        <label><input type="radio" name="dur_modo" value="calendario"> 📅 Calendario</label>
+        <label><input type="radio" name="dur_modo" value="reloj"> 🕐 Reloj</label>
+    </div>
+
+    <div id="modo_franja" class="dur-panel">
+        <select id="dur_franja">
+            <option value="">— elige —</option>
+            <option value="1">1 hora</option>
+            <option value="6">6 horas</option>
+            <option value="12" selected>12 horas</option>
+            <option value="24">24 horas (1 día)</option>
+            <option value="48">2 días</option>
+            <option value="72">3 días</option>
+            <option value="168">1 semana</option>
+        </select>
+    </div>
+
+    <div id="modo_calendario" class="dur-panel" style="display:none">
+        <label>Termina el día <input type="date" id="dur_fecha"></label>
+        <label>a las <input type="time" id="dur_hora" value="23:59"></label>
+    </div>
+
+    <div id="modo_reloj" class="dur-panel" style="display:none">
+        <div class="reloj">
+            <select id="dur_h">{% for h in range(0, 13) %}<option {{ 'selected' if h==1 }}>{{ h }}</option>{% endfor %}</select>
+            <span>h</span>
+            <select id="dur_m">{% for m in range(0, 60) %}<option>{{ '%02d'|format(m) }}</option>{% endfor %}</select>
+            <span>min</span>
+        </div>
+        <p class="ayuda">Máximo 12 h 59 min.</p>
+    </div>
+
+    <p class="ayuda" id="dur_info"></p>
+</div>
+
+<div class="section-head sub"><h2>2) Lanza tu oferta</h2></div>
+
+<p class="ayuda"><strong>Poner un producto en oferta</strong></p>
 {% if productos %}
     <ul class="cards">
     {% for p in productos %}
@@ -21,14 +66,15 @@ para que tus clientes sepan que es tuyo. Se manda a {{ n_clientes }} cliente(s).
                 <span class="prod-nombre">{{ p.nombre }}</span>
                 <span class="estado on">{{ '%.2f'|format(p.precio_kg) }} €/kg</span>
             </div>
-            <form method="post" action="{{ url_for('oferta_producto') }}" class="campo">
+            <form method="post" action="{{ url_for('oferta_producto') }}" class="campo oferta-lanzar">
                 <input type="hidden" name="producto_id" value="{{ p.id }}">
+                <input type="hidden" name="expira_en" value="">
                 <label>Nuevo precio de oferta (€/kg)</label>
                 <div class="campo-fila">
                     <input type="text" inputmode="decimal" name="precio"
                            placeholder="{{ '%.2f'|format(p.precio_kg) }}">
                     <button type="submit" class="btn-enviar" style="padding:0 16px; min-height:48px;">
-                        Ofertar y avisar
+                        Ofertar
                     </button>
                 </div>
             </form>
@@ -39,9 +85,9 @@ para que tus clientes sepan que es tuyo. Se manda a {{ n_clientes }} cliente(s).
     <p class="ayuda">Aún no tienes productos. Añádelos en la pestaña Catálogo.</p>
 {% endif %}
 
-<div class="section-head sub"><h2>Descuento a todo el catálogo</h2></div>
-<p class="ayuda">Rebaja de golpe el precio de todos tus productos y avisa a tus clientes.</p>
-<form method="post" action="{{ url_for('oferta_global') }}" class="oferta-form">
+<p class="ayuda"><strong>Descuento a todo el catálogo</strong></p>
+<form method="post" action="{{ url_for('oferta_global') }}" class="oferta-form oferta-lanzar">
+    <input type="hidden" name="expira_en" value="">
     <div class="campo-fila">
         <select name="tipo" class="btn-guardar" style="flex:1; min-height:52px;">
             <option value="porcentaje">% de descuento</option>
@@ -53,11 +99,48 @@ para que tus clientes sepan que es tuyo. Se manda a {{ n_clientes }} cliente(s).
     <button type="submit" class="btn-enviar">Aplicar a todo y avisar</button>
 </form>
 
-<div class="section-head sub"><h2>Mensaje libre</h2></div>
-<form method="post" action="{{ url_for('enviar_oferta') }}" class="oferta-form">
+<p class="ayuda"><strong>Mensaje libre</strong></p>
+<form method="post" action="{{ url_for('enviar_oferta') }}" class="oferta-form oferta-lanzar">
+    <input type="hidden" name="expira_en" value="">
     <textarea name="texto" rows="3" required
               placeholder="Ej.: ¡Hoy tenemos cordero fresco recién llegado!"></textarea>
     <button type="submit" class="btn-enviar">📣 Enviar mensaje a todos</button>
 </form>
+
+<script>
+(function () {
+  function modoActual() { var r = document.querySelector('input[name=dur_modo]:checked'); return r ? r.value : null; }
+  function calcularExpira() {
+    var m = modoActual(), ahora = new Date();
+    if (m === 'franja') { var h = parseFloat(document.getElementById('dur_franja').value); if (!h) return null; return new Date(ahora.getTime() + h * 3600000); }
+    if (m === 'reloj') { var h = parseInt(document.getElementById('dur_h').value) || 0, mm = parseInt(document.getElementById('dur_m').value) || 0, t = h * 60 + mm; if (t <= 0) return null; return new Date(ahora.getTime() + t * 60000); }
+    if (m === 'calendario') { var f = document.getElementById('dur_fecha').value, t = document.getElementById('dur_hora').value || '23:59'; if (!f) return null; var d = new Date(f + 'T' + t); if (isNaN(d) || d <= ahora) return null; return d; }
+    return null;
+  }
+  function info() {
+    var e = calcularExpira(), el = document.getElementById('dur_info');
+    el.textContent = e ? ('✅ Terminará el ' + e.toLocaleString('es-ES')) : '⚠️ Elige una duración válida.';
+  }
+  function panels() {
+    var m = modoActual();
+    ['franja', 'calendario', 'reloj'].forEach(function (x) {
+      document.getElementById('modo_' + x).style.display = (x === m) ? 'block' : 'none';
+    });
+    info();
+  }
+  document.querySelectorAll('input[name=dur_modo]').forEach(function (r) { r.addEventListener('change', panels); });
+  ['dur_franja', 'dur_fecha', 'dur_hora', 'dur_h', 'dur_m'].forEach(function (id) {
+    var el = document.getElementById(id); if (el) el.addEventListener('input', info);
+  });
+  document.querySelectorAll('form.oferta-lanzar').forEach(function (form) {
+    form.addEventListener('submit', function (ev) {
+      var e = calcularExpira();
+      if (!e) { ev.preventDefault(); alert('Antes de lanzar la oferta, elige arriba cuánto va a durar.'); return; }
+      form.querySelector('input[name=expira_en]').value = e.toISOString();
+    });
+  });
+  panels();
+})();
+</script>
 
 {% endblock %}
