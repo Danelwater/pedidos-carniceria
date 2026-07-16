@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <title>{% block title %}Carnicerías{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    {% include "_pwa.html" %}
+</head>
+<body>
+    <header class="topbar">
+        <span class="logo">🥩 {{ cabecera if cabecera else 'Carnicerías' }}</span>
+    </header>
+
+    <main>
+        {% block content %}{% endblock %}
+    </main>
+
+    <nav class="tabbar">
+        <a href="{{ url_for('comprador') }}" class="tab {{ 'activa' if tab == 'tiendas' }}">
+            <span class="tab-icono">🏪</span><span>Tiendas</span>
+        </a>
+        <a href="{{ url_for('carrito') }}" class="tab {{ 'activa' if tab == 'carrito' }}">
+            <span class="tab-icono">🛒</span><span>Carrito</span>
+        </a>
+        <a href="{{ url_for('mis_pedidos') }}" class="tab {{ 'activa' if tab == 'pedidos' }}">
+            <span class="tab-icono">🧾</span><span>Mis pedidos</span>
+        </a>
+    </nav>
+</body>
+</html>

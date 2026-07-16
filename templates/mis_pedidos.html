@@ -1,0 +1,34 @@
+{% extends "base_cliente.html" %}
+{% set tab = 'pedidos' %}
+{% block content %}
+
+<div class="section-head"><h1>Mis pedidos</h1></div>
+
+{% if ok %}
+    <p class="banner">✅ ¡Pedido confirmado! Te avisará la carnicería cuando esté listo.</p>
+{% endif %}
+
+{% if pedidos %}
+    <ul class="cards">
+    {% for p in pedidos %}
+        <li class="card {{ 'done' if p.estado == 'listo' }}">
+            <div class="card-body">
+                <div class="cliente">{{ '%g'|format(p.cantidad_kg) }} kg · {{ p.producto_nombre }}</div>
+                <div class="meta">{{ p.tienda }} · {{ '%.2f'|format(p.cantidad_kg * p.precio_kg) }} €</div>
+            </div>
+            {% if p.estado == 'listo' %}
+                <span class="tag">✓ Listo</span>
+            {% else %}
+                <span class="tag" style="color:var(--gris);">⏳ Pendiente</span>
+            {% endif %}
+        </li>
+    {% endfor %}
+    </ul>
+{% else %}
+    <p class="empty">Aún no has hecho ningún pedido.</p>
+    <a href="{{ url_for('comprador') }}" class="btn-enviar" style="display:block;text-align:center;text-decoration:none;">
+        Ver carnicerías
+    </a>
+{% endif %}
+
+{% endblock %}

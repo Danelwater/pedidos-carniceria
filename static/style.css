@@ -314,6 +314,41 @@ main { max-width: 680px; margin: 0 auto; padding: 16px; }
 }
 .btn-enviar:active { background: var(--rojo-osc); transform: scale(0.99); }
 
+/* ---------- Comprador (tienda pública, carrito) ---------- */
+.card-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    text-decoration: none;
+    color: var(--texto);
+}
+.chevron { font-size: 1.8rem; color: var(--gris); flex-shrink: 0; }
+.aviso-carrito {
+    display: block;
+    background: var(--rojo);
+    color: #fff;
+    text-decoration: none;
+    text-align: center;
+    font-weight: 700;
+    border-radius: 12px;
+    padding: 13px 16px;
+    margin-bottom: 14px;
+}
+.btn-quitar {
+    background: #f1e3e2;
+    color: var(--rojo-osc);
+    border: none;
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
 /* ---------- Barra de pestañas inferior ---------- */
 .tabbar {
     position: fixed;

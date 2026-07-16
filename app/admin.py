@@ -3,6 +3,7 @@
 Cada carnicero se registra (con un código de licencia), inicia sesión y solo ve
 y gestiona SU tienda: pedidos, catálogo y oferta del día.
 """
+import uuid
 from functools import wraps
 
 from flask import (
@@ -52,9 +53,112 @@ def inicio():
     return render_template("inicio.html")
 
 
+# ----------------------------------------------- COMPRADOR (todo en la app) ---
+
+def _web_id():
+    """Identificador del comprador guardado en su navegador (para su historial)."""
+    if "web_id" not in session:
+        session["web_id"] = "web-" + uuid.uuid4().hex[:12]
+        session.permanent = True
+    return session["web_id"]
+
+
+def _carrito():
+    return session.get("carrito", {"tienda_id": None, "lineas": []})
+
+
 @app.route("/comprador")
 def comprador():
-    return render_template("comprador.html")
+    """Home del comprador: lista de carnicerías."""
+    db.init_db()
+    _web_id()
+    return render_template("comprador.html", tiendas=db.get_tiendas_activas())
+
+
+@app.route("/c/<int:tid>")
+def tienda_publica(tid):
+    t = db.get_tienda(tid)
+    if not t or not t["activa"]:
+        return redirect(url_for("comprador"))
+    car = _carrito()
+    n_carrito = sum(l["cantidad"] for l in car["lineas"]) if car.get("tienda_id") == tid else 0
+    return render_template(
+        "tienda_publica.html",
+        tienda=t,
+        productos=db.get_productos(tid, solo_con_stock=True),
+        oferta=db.ultima_oferta(tid),
+        n_carrito=n_carrito,
+    )
+
+
+@app.route("/c/<int:tid>/agregar", methods=["POST"])
+def agregar_carrito(tid):
+    pid = request.form.get("producto_id", type=int)
+    cant = _numero(request.form.get("cantidad"))
+    prod = db.get_producto(pid) if pid else None
+    if prod and prod["tienda_id"] == tid and cant and cant > 0:
+        car = _carrito()
+        if car.get("tienda_id") != tid:
+            car = {"tienda_id": tid, "lineas": []}  # un carrito por carnicería
+        ya = sum(l["cantidad"] for l in car["lineas"] if l["producto_id"] == pid)
+        if cant <= prod["stock_kg"] - ya:
+            car["lineas"].append({
+                "producto_id": pid, "nombre": prod["nombre"],
+                "precio": prod["precio_kg"], "cantidad": cant,
+            })
+            session["carrito"] = car
+    return redirect(url_for("tienda_publica", tid=tid))
+
+
+@app.route("/c/carrito")
+def carrito():
+    car = _carrito()
+    if not car.get("lineas"):
+        return render_template("carrito.html", car=None)
+    total = sum(l["precio"] * l["cantidad"] for l in car["lineas"])
+    return render_template(
+        "carrito.html", car=car, tienda=db.get_tienda(car["tienda_id"]),
+        total=total, nombre=session.get("cliente_nombre", ""),
+    )
+
+
+@app.route("/c/carrito/quitar/<int:idx>", methods=["POST"])
+def quitar_carrito(idx):
+    car = _carrito()
+    if 0 <= idx < len(car.get("lineas", [])):
+        car["lineas"].pop(idx)
+        session["carrito"] = car
+    return redirect(url_for("carrito"))
+
+
+@app.route("/c/confirmar", methods=["POST"])
+def confirmar_web():
+    nombre = (request.form.get("nombre") or "").strip()
+    car = _carrito()
+    if not nombre or not car.get("lineas"):
+        return redirect(url_for("carrito"))
+    session["cliente_nombre"] = nombre
+    wid = _web_id()
+    tid = car["tienda_id"]
+    registrados = 0
+    for l in car["lineas"]:
+        ok, _ = db.crear_pedido(
+            tienda_id=tid, cliente=nombre, producto_id=l["producto_id"],
+            cantidad_kg=l["cantidad"], chat_id=wid,
+        )
+        if ok:
+            registrados += 1
+    session["carrito"] = {"tienda_id": None, "lineas": []}
+    return redirect(url_for("mis_pedidos", ok=registrados))
+
+
+@app.route("/c/pedidos")
+def mis_pedidos():
+    return render_template(
+        "mis_pedidos.html",
+        pedidos=db.pedidos_de_cliente(_web_id()),
+        ok=request.args.get("ok"),
+    )
 
 
 # ------------------------------------------------------ registro / login ---

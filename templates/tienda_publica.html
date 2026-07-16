@@ -1,0 +1,46 @@
+{% extends "base_cliente.html" %}
+{% set tab = 'tiendas' %}
+{% set cabecera = tienda.nombre %}
+{% block content %}
+
+<div class="section-head">
+    <h1>{{ tienda.nombre }}</h1>
+</div>
+<p class="ayuda">📍 {{ tienda.direccion }}</p>
+
+{% if oferta %}
+    <p class="banner">📣 {{ oferta.texto }}</p>
+{% endif %}
+
+{% if n_carrito %}
+    <a href="{{ url_for('carrito') }}" class="aviso-carrito">
+        🛒 Tienes {{ '%g'|format(n_carrito) }} kg en el carrito — ver y finalizar
+    </a>
+{% endif %}
+
+{% if productos %}
+    <ul class="cards">
+    {% for p in productos %}
+        <li class="prod">
+            <div class="prod-cabecera">
+                <span class="prod-nombre">{{ p.nombre }}</span>
+                <span class="estado on">{{ '%.2f'|format(p.precio_kg) }} €/kg</span>
+            </div>
+            <form method="post" action="{{ url_for('agregar_carrito', tid=tienda.id) }}" class="campo">
+                <div class="campo-fila">
+                    <input type="text" inputmode="decimal" name="cantidad" placeholder="kg (ej. 0,5)">
+                    <input type="hidden" name="producto_id" value="{{ p.id }}">
+                    <button type="submit" class="btn-enviar" style="padding:0 16px; min-height:48px;">
+                        Añadir
+                    </button>
+                </div>
+                <div class="meta">Quedan {{ '%g'|format(p.stock_kg) }} kg</div>
+            </form>
+        </li>
+    {% endfor %}
+    </ul>
+{% else %}
+    <p class="empty">Esta carnicería no tiene productos disponibles ahora mismo.</p>
+{% endif %}
+
+{% endblock %}
