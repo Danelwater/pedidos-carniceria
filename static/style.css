@@ -588,3 +588,9 @@ main { max-width: 680px; margin: 0 auto; padding: 16px; }
     color: var(--rojo);
     text-decoration: none;
 }
+
+/* ------------------------------------------------ acciones de pedido / stock */
+.acciones-pedido { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+.stock-aviso { margin: 4px 0 0; font-weight: 700; font-size: .9rem; }
+.stock-aviso.bajo { color: #b26a00; }
+.stock-aviso.agotado { color: var(--rojo); }

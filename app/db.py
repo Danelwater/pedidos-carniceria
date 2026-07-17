@@ -1466,6 +1466,65 @@ def marcar_listo(pedido_id):
     return dict(row) if row else None
 
 
+def marcar_recogido(pedido_id, tienda_id):
+    """Marca un pedido como recogido/entregado (sale de la lista activa)."""
+    conn = _connect()
+    try:
+        conn.execute(
+            "UPDATE pedidos SET estado = 'recogido' WHERE id = ? AND tienda_id = ?",
+            (pedido_id, tienda_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def cancelar_pedido(pedido_id, tienda_id):
+    """Cancela un pedido y DEVUELVE su stock al producto. Solo si aún no estaba
+    cancelado/recogido. Devuelve el pedido (dict) para poder avisar al cliente, o None."""
+    conn = _connect()
+    try:
+        p = conn.execute(
+            "SELECT * FROM pedidos WHERE id = ? AND tienda_id = ?",
+            (pedido_id, tienda_id),
+        ).fetchone()
+        if p is None or p["estado"] in ("cancelado", "recogido"):
+            return None
+        conn.execute(
+            "UPDATE productos SET stock_kg = stock_kg + ? WHERE id = ?",
+            (p["cantidad_kg"], p["producto_id"]),
+        )
+        conn.execute("UPDATE pedidos SET estado = 'cancelado' WHERE id = ?", (pedido_id,))
+        conn.commit()
+        return dict(p)
+    finally:
+        conn.close()
+
+
+def cancelar_pendientes(tienda_id):
+    """Cancela TODOS los pedidos pendientes o listos de una tienda devolviendo el
+    stock. Para el 'modo problema'. Devuelve la lista de pedidos cancelados."""
+    conn = _connect()
+    try:
+        pend = conn.execute(
+            "SELECT * FROM pedidos WHERE tienda_id = ? AND estado IN ('pendiente','listo')",
+            (tienda_id,),
+        ).fetchall()
+        for p in pend:
+            conn.execute(
+                "UPDATE productos SET stock_kg = stock_kg + ? WHERE id = ?",
+                (p["cantidad_kg"], p["producto_id"]),
+            )
+        conn.execute(
+            "UPDATE pedidos SET estado = 'cancelado' WHERE tienda_id = ? AND estado IN ('pendiente','listo')",
+            (tienda_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return [dict(p) for p in pend]
+
+
 # ---------------------------------------------------------------- clientes ---
 
 def registrar_cliente(chat_id):

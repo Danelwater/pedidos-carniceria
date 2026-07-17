@@ -311,6 +311,7 @@ def confirmar_web():
     if horas_validas and hora and hora not in horas_validas:
         hora = ""  # hora inválida: se ignora y el carnicero la fija luego
     registrados = 0
+    fallidos = 0
     for l in car["lineas"]:
         ok, _ = db.crear_pedido(
             tienda_id=tid, cliente=nombre, producto_id=l["producto_id"],
@@ -319,9 +320,11 @@ def confirmar_web():
         )
         if ok:
             registrados += 1
+        else:
+            fallidos += 1  # se quedó sin stock entre que lo añadió y confirmó
     db.limpiar_reservas(tid, wid)
     session["carrito"] = {"tienda_id": None, "lineas": []}
-    return redirect(url_for("mis_pedidos", ok=registrados))
+    return redirect(url_for("mis_pedidos", ok=registrados, fallidos=fallidos))
 
 
 @app.route("/c/pedidos")
@@ -333,6 +336,7 @@ def mis_pedidos():
         pedidos=db.pedidos_de_cliente(_web_id()),
         recurrentes=db.get_recurrentes_de_cliente(_web_id()),
         ok=request.args.get("ok"),
+        fallidos=request.args.get("fallidos"),
     )
 
 
@@ -536,6 +540,7 @@ def panel():
         pendientes=db.get_pedidos(tid, "pendiente"),
         listos=db.get_pedidos(tid, "listo")[:8],
         resumen=db.resumen_dia(tid),
+        problema=request.args.get("problema"),
         tab="pedidos",
     )
 
@@ -559,6 +564,52 @@ def marcar_listo(pedido_id):
         )
         notify.enviar_mensaje(p["chat_id"], texto)
     return redirect(url_for("panel"))
+
+
+@app.route("/recogido/<int:pedido_id>", methods=["POST"])
+@login_requerido
+def marcar_recogido(pedido_id):
+    db.marcar_recogido(pedido_id, session["tienda_id"])
+    return redirect(url_for("panel"))
+
+
+@app.route("/cancelar/<int:pedido_id>", methods=["POST"])
+@login_requerido
+def cancelar_pedido(pedido_id):
+    """Rechaza/cancela un pedido: devuelve el stock y avisa al cliente (Telegram)."""
+    p = db.cancelar_pedido(pedido_id, session["tienda_id"])
+    if p:
+        tienda = _tienda_actual()
+        notify.enviar_mensaje(
+            p["chat_id"],
+            "❌ %s ha tenido que cancelar tu pedido de %g kg de %s. Disculpa las molestias." % (
+                tienda["nombre"], p["cantidad_kg"], p["producto_nombre"]),
+        )
+    return redirect(url_for("panel"))
+
+
+@app.route("/panel/problema", methods=["GET", "POST"])
+@login_requerido
+def modo_problema():
+    """El carnicero avisa de que ha tenido un problema y no puede con los pedidos:
+    cierra la tienda, cancela los pedidos pendientes (devolviendo stock) y publica
+    un aviso para los clientes."""
+    tienda = _tienda_actual()
+    if request.method == "POST":
+        tid = session["tienda_id"]
+        motivo = (request.form.get("motivo") or "").strip() or \
+            "Hemos tenido un problema y hoy no podemos preparar pedidos."
+        db.set_tienda_abierta(tid, 0)
+        cancelados = db.cancelar_pendientes(tid)
+        db.crear_aviso(tid, "⚠️ " + motivo)
+        for p in cancelados:
+            notify.enviar_mensaje(
+                p["chat_id"],
+                "❌ %s ha cancelado tu pedido: %s" % (tienda["nombre"], motivo),
+            )
+        return redirect(url_for("panel", problema=len(cancelados)))
+    return render_template("problema.html", tienda=tienda,
+                           pendientes=len(db.get_pedidos(session["tienda_id"], "pendiente")))
 
 
 # ------------------------------------------------------------ 2) Catálogo ---

@@ -8,6 +8,9 @@
 {% if ok %}
     <p class="banner">✅ ¡Pedido confirmado! Te avisaremos aquí cuando esté listo.</p>
 {% endif %}
+{% if fallidos and fallidos|int > 0 %}
+    <p class="error">⚠️ {{ fallidos }} producto(s) se agotaron justo antes de confirmar y no se pudieron pedir.</p>
+{% endif %}
 
 {% set hay_listos = pedidos | selectattr('estado', 'equalto', 'listo') | list %}
 {% if hay_listos %}
@@ -47,6 +50,10 @@
             </div>
             {% if p.estado == 'listo' %}
                 <span class="tag">✓ Listo</span>
+            {% elif p.estado == 'recogido' %}
+                <span class="tag" style="color:var(--gris);">📦 Recogido</span>
+            {% elif p.estado == 'cancelado' %}
+                <span class="tag" style="color:var(--rojo);">❌ Cancelado</span>
             {% else %}
                 <span class="tag" style="color:var(--gris);">⏳ Pendiente</span>
             {% endif %}

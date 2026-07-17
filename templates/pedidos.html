@@ -11,6 +11,10 @@
     </form>
 </div>
 
+{% if problema is not none %}
+    <p class="banner">✅ Aviso publicado y {{ problema }} pedido(s) cancelado(s). La tienda queda cerrada.</p>
+{% endif %}
+
 <div class="resumen">
     <div class="resumen-dato"><span class="r-num">{{ resumen.pedidos }}</span><span class="r-lbl">pedidos (24h)</span></div>
     <div class="resumen-dato"><span class="r-num">{{ '%.2f'|format(resumen.ingresos) }} €</span><span class="r-lbl">ingresos (24h)</span></div>
@@ -34,9 +38,15 @@
                 </div>
                 {% if p.notas %}<div class="meta">📝 {{ p.notas }}</div>{% endif %}
             </div>
-            <form method="post" action="{{ url_for('marcar_listo', pedido_id=p.id) }}">
-                <button type="submit" class="btn-listo">✓ Listo</button>
-            </form>
+            <div class="acciones-pedido">
+                <form method="post" action="{{ url_for('marcar_listo', pedido_id=p.id) }}">
+                    <button type="submit" class="btn-listo">✓ Listo</button>
+                </form>
+                <form method="post" action="{{ url_for('cancelar_pedido', pedido_id=p.id) }}"
+                      onsubmit="return confirm('¿Cancelar este pedido? Se devolverá el stock y se avisará al cliente.');">
+                    <button type="submit" class="btn-quitar">✕ Rechazar</button>
+                </form>
+            </div>
         </li>
     {% endfor %}
     </ul>
@@ -58,10 +68,18 @@
                 <span class="producto">{{ p.producto_nombre }}</span>
             </div>
         </div>
-        <span class="tag">Listo</span>
+        <form method="post" action="{{ url_for('marcar_recogido', pedido_id=p.id) }}">
+            <button type="submit" class="btn-listo">📦 Recogido</button>
+        </form>
     </li>
 {% endfor %}
 </ul>
 {% endif %}
+
+<div class="section-head sub"><h2>¿Un imprevisto?</h2></div>
+<a href="{{ url_for('modo_problema') }}" class="btn-toggle desactivar"
+   style="display:block;text-align:center;text-decoration:none;">
+    ⚠️ Tengo un problema y no puedo con los pedidos
+</a>
 
 {% endblock %}

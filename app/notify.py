@@ -30,6 +30,10 @@ def enviar_mensaje(chat_id, texto, parse_mode="Markdown"):
     if not chat_id:
         log.info("Pedido sin chat_id; no se envía aviso.")
         return False
+    # Los compradores de la web tienen un id tipo "user-3" (no es un chat de
+    # Telegram): ven los avisos dentro de la app, no por el bot.
+    if str(chat_id).startswith("user-"):
+        return False
 
     url = _API.format(token=config.TELEGRAM_BOT_TOKEN)
     body = {"chat_id": str(chat_id), "text": texto}

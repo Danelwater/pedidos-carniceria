@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="section-head"><h1>⚠️ Tengo un problema</h1></div>
+
+<p class="ayuda">Usa esto si te ha surgido un imprevisto y no vas a poder preparar
+los pedidos (avería, urgencia, te has quedado sin género...). Al confirmar:</p>
+<ul class="ayuda">
+    <li>Se <strong>cierra</strong> tu carnicería.</li>
+    <li>Se <strong>cancelan los {{ pendientes }} pedido(s)</strong> pendientes y se
+        devuelve su stock.</li>
+    <li>Se publica un <strong>aviso</strong> para tus clientes y se avisa a los que
+        tenían pedido.</li>
+</ul>
+
+<form method="post" action="{{ url_for('modo_problema') }}" class="oferta-form"
+      onsubmit="return confirm('¿Seguro? Se cerrará la tienda y se cancelarán los pedidos pendientes.');">
+    <label>¿Qué les digo a los clientes? (opcional)
+        <textarea name="motivo" rows="3"
+                  placeholder="Ej.: Hemos tenido una avería y hoy no podemos preparar pedidos. Disculpad."></textarea>
+    </label>
+    <button type="submit" class="btn-toggle desactivar">Confirmar: cerrar y cancelar pedidos</button>
+</form>
+
+<a href="{{ url_for('panel') }}" class="auth-alt" style="display:block;text-align:center;">
+    ← Volver, todo va bien
+</a>
+
+{% endblock %}

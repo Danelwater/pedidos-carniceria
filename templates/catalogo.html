@@ -57,6 +57,11 @@ desactívalo y el bot dejará de ofrecerlo.</p>
                 <span class="estado off">Desactivado</span>
             {% endif %}
         </div>
+        {% if p.stock_kg <= 0 %}
+            <p class="stock-aviso agotado">⛔ Agotado — repón stock o desactívalo.</p>
+        {% elif p.stock_kg <= 1 %}
+            <p class="stock-aviso bajo">⚠️ Te queda poco stock ({{ '%g'|format(p.stock_kg) }} kg).</p>
+        {% endif %}
 
         <div class="prod-foto">
             {% if p.id in con_foto %}
