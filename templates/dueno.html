@@ -31,13 +31,29 @@
         <div class="section-head sub"><h2>Carnicerías</h2></div>
         <ul class="cards">
         {% for t in tiendas %}
-            <li class="card"><div class="card-body">
-                <div class="cliente">{{ t.nombre }}</div>
-                <div class="meta">{{ t.email }} ·
-                    {% if t.mensualidad_gratis %}🎁 gratis{% else %}💳 de pago{% endif %}
-                    {% if not t.activa %} · ⛔ inactiva{% endif %}
+            <li class="prod">
+                <div class="prod-cabecera">
+                    <span class="prod-nombre">{{ t.nombre }}</span>
+                    <span class="estado {{ 'on' if t.activa else 'off' }}">{{ 'Activa' if t.activa else 'Suspendida' }}</span>
                 </div>
-            </div></li>
+                <div class="meta">{{ t.email }} ·
+                    {% if t.mensualidad_gratis %}🎁 gratis (maestro){% else %}💳 de pago ({{ '%g'|format(mensualidad) }} $/mes){% endif %}
+                </div>
+                <form method="post" action="{{ url_for('dueno_tienda_activa', tid=t.id) }}" style="margin-top:8px;">
+                    <input type="hidden" name="activa" value="{{ 0 if t.activa else 1 }}">
+                    <button type="submit" class="btn-toggle {{ 'desactivar' if t.activa else 'activar' }}">
+                        {{ '⏸️ Suspender' if t.activa else '▶️ Reactivar' }}
+                    </button>
+                </form>
+                <details class="nuevo" style="margin-top:8px;">
+                    <summary>🔑 Ponerle una contraseña nueva</summary>
+                    <form method="post" action="{{ url_for('dueno_tienda_password', tid=t.id) }}" class="nuevo-form">
+                        <input type="text" name="nueva" required minlength="4"
+                               placeholder="Nueva contraseña (mín. 4)">
+                        <button type="submit" class="btn-enviar">Guardar y comunicársela</button>
+                    </form>
+                </details>
+            </li>
         {% else %}
             <li class="card"><div class="card-body"><div class="meta">Aún no hay carnicerías.</div></div></li>
         {% endfor %}

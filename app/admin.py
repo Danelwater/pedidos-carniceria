@@ -488,6 +488,27 @@ def dueno_descuento_borrar(codigo):
     return redirect(url_for("dueno"))
 
 
+@app.route("/dueno/tienda/<int:tid>/activa", methods=["POST"])
+def dueno_tienda_activa(tid):
+    """El dueño suspende o reactiva una carnicería."""
+    if not _es_dueno():
+        return redirect(url_for("login"))
+    activar = request.form.get("activa") == "1"
+    db.set_tienda_activa(tid, activar)
+    return redirect(url_for("dueno"))
+
+
+@app.route("/dueno/tienda/<int:tid>/password", methods=["POST"])
+def dueno_tienda_password(tid):
+    """El dueño le pone una contraseña nueva a una carnicería (si la ha perdido)."""
+    if not _es_dueno():
+        return redirect(url_for("login"))
+    nueva = (request.form.get("nueva") or "").strip()
+    if len(nueva) >= 4 and db.get_tienda(tid):
+        db.cambiar_password_tienda(tid, nueva)
+    return redirect(url_for("dueno"))
+
+
 # --------------------------------------------- comprar licencia (público) ---
 
 @app.route("/comprar", methods=["GET", "POST"])

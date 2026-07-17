@@ -819,6 +819,20 @@ def get_tiendas_activas():
     return [dict(r) for r in rows]
 
 
+def set_tienda_activa(tienda_id, activa):
+    """Activa o suspende una carnicería en la plataforma (la usa el dueño). Una
+    tienda suspendida no aparece a los compradores ni puede operar."""
+    conn = _connect()
+    try:
+        conn.execute(
+            "UPDATE tiendas SET activa = ? WHERE id = ?",
+            (1 if activa else 0, tienda_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def set_tienda_abierta(tienda_id, abierta):
     conn = _connect()
     try:
