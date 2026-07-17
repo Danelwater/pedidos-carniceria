@@ -20,13 +20,30 @@
         <li class="card {{ 'done' if p.estado == 'listo' }}">
             <div class="card-body">
                 <div class="cliente">{{ '%g'|format(p.cantidad_kg) }} kg · {{ p.producto_nombre }}</div>
-                <div class="meta">{{ p.tienda }} · {{ '%.2f'|format(p.cantidad_kg * p.precio_kg) }} €{% if p.hora_recogida %} · 🕐 {{ p.hora_recogida }}{% endif %}</div>
+                <div class="meta">{{ p.tienda }} · {{ '%.2f'|format(p.cantidad_kg * p.precio_kg) }} €{% if p.hora_recogida %} · 🕐 {{ p.hora_recogida }}{% endif %}
+                    · {% if p.pago == 'online' and p.pagado %}💳 Pagado{% else %}🏪 Pagas en tienda{% endif %}</div>
                 <div style="display:flex;gap:8px;margin-top:8px;">
                     <a href="{{ url_for('ticket', pedido_id=p.id) }}" class="btn-guardar" style="text-decoration:none;text-align:center;flex:1;">🧾 Ticket</a>
                     <form method="post" action="{{ url_for('repetir_pedido', pedido_id=p.id) }}" style="flex:1;">
                         <button type="submit" class="btn-guardar" style="width:100%;">🔁 Otra vez</button>
                     </form>
                 </div>
+                <details class="nuevo" style="margin-top:8px;">
+                    <summary>♾️ Repetir siempre (suscripción)</summary>
+                    <form method="post" action="{{ url_for('crear_recurrente') }}" class="nuevo-form">
+                        <input type="hidden" name="pedido_id" value="{{ p.id }}">
+                        <label>¿Cada cuánto?
+                            <select name="cada_dias">
+                                <option value="7">Cada semana</option>
+                                <option value="14">Cada 2 semanas</option>
+                                <option value="30">Cada mes</option>
+                            </select>
+                        </label>
+                        <p class="ayuda">El pago online es obligatorio en las suscripciones (salvo que la
+                        carnicería te exima). Así no preparan carne si luego no vas.</p>
+                        <button type="submit" class="btn-enviar">Crear suscripción</button>
+                    </form>
+                </details>
             </div>
             {% if p.estado == 'listo' %}
                 <span class="tag">✓ Listo</span>
@@ -41,6 +58,27 @@
     <a href="{{ url_for('comprador') }}" class="btn-enviar" style="display:block;text-align:center;text-decoration:none;">
         Ver carnicerías
     </a>
+{% endif %}
+
+{% if recurrentes %}
+<div class="section-head sub"><h2>♾️ Mis suscripciones</h2></div>
+<ul class="cards">
+{% for r in recurrentes %}
+    <li class="card">
+        <div class="card-body">
+            <div class="cliente">{{ '%g'|format(r.cantidad_kg) }} kg · {{ r.producto_nombre }}</div>
+            <div class="meta">{{ r.tienda }} · cada {{ r.cada_dias }} días
+                · {% if r.activo %}🟢 activa{% else %}⏸️ pausada{% endif %}</div>
+            <form method="post" action="{{ url_for('toggle_recurrente', rec_id=r.id) }}" style="margin-top:8px;">
+                <input type="hidden" name="activo" value="{{ 0 if r.activo else 1 }}">
+                <button type="submit" class="btn-guardar" style="width:100%;">
+                    {{ '⏸️ Pausar' if r.activo else '▶️ Reanudar' }}
+                </button>
+            </form>
+        </div>
+    </li>
+{% endfor %}
+</ul>
 {% endif %}
 
 {% endblock %}

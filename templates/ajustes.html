@@ -50,6 +50,52 @@ del horario. Deja un día en blanco si cierras.</p>
     <button type="submit" class="btn-enviar">Guardar horario</button>
 </form>
 
+<!-- Fidelidad -->
+<div class="section-head sub"><h2>⭐ Tarjeta de fidelidad</h2></div>
+<p class="ayuda">Cada pedido del cliente suma un sello. Al llegar a los sellos que
+elijas, se lleva el premio. Pon <strong>0 sellos</strong> para desactivarla.</p>
+<form method="post" action="{{ url_for('guardar_fidelidad') }}" class="oferta-form">
+    <div class="campo-fila">
+        <input type="number" inputmode="numeric" name="meta" min="0" step="1"
+               value="{{ tienda.fidelidad_meta or 0 }}"
+               style="flex:1;border:1px solid var(--borde);border-radius:10px;padding:12px;text-align:center;font-weight:700;">
+        <span style="align-self:center;font-weight:700;">sellos</span>
+    </div>
+    <label>Premio
+        <input type="text" name="premio" value="{{ tienda.fidelidad_premio or '' }}"
+               placeholder="Ej.: 1 kg de pollo gratis">
+    </label>
+    <button type="submit" class="btn-enviar">Guardar fidelidad</button>
+</form>
+
+<!-- Pedidos recurrentes -->
+<div class="section-head sub"><h2>🔁 Pedidos recurrentes</h2></div>
+<p class="ayuda">Suscripciones de clientes ("lo mismo cada semana"). El pago online
+es obligatorio, salvo que eximas a un cliente de confianza (entonces pagará en tienda).</p>
+{% if recurrentes %}
+    <ul class="cards">
+    {% for r in recurrentes %}
+        <li class="prod">
+            <div class="prod-cabecera">
+                <span class="prod-nombre">{{ r.cliente }} · {{ '%g'|format(r.cantidad_kg) }} kg {{ r.producto_nombre }}</span>
+                <span class="estado {{ 'on' if r.activo else 'off' }}">{{ 'Activo' if r.activo else 'Pausado' }}</span>
+            </div>
+            <div class="meta">Cada {{ r.cada_dias }} días{% if r.hora %} · 🕐 {{ r.hora }}{% endif %}
+                · {% if r.exento %}🏪 Exento (paga en tienda){% else %}💳 Paga online{% endif %}</div>
+            <form method="post" action="{{ url_for('cambiar_exento') }}" class="campo">
+                <input type="hidden" name="chat_id" value="{{ r.chat_id }}">
+                <input type="hidden" name="exento" value="{{ 0 if r.exento else 1 }}">
+                <button type="submit" class="btn-guardar" style="min-height:44px;">
+                    {{ 'Quitar exención (que pague online)' if r.exento else 'Eximir de pago (cliente de fiar)' }}
+                </button>
+            </form>
+        </li>
+    {% endfor %}
+    </ul>
+{% else %}
+    <p class="ayuda">Aún no hay clientes con pedidos recurrentes.</p>
+{% endif %}
+
 <!-- Avisos -->
 <div class="section-head sub"><h2>📌 Avisos</h2></div>
 <p class="ayuda">Notas que verán los clientes en tu página (p. ej. "Cerrado el lunes por fiesta").</p>

@@ -515,3 +515,24 @@ main { max-width: 680px; margin: 0 auto; padding: 16px; }
 .ticket-linea { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
 .ticket-notas { background: #faf7f5; border-radius: 8px; padding: 10px; }
 .ticket-pie { text-align: center; color: var(--gris); font-size: .85rem; }
+
+/* --------------------------------------------- fidelidad y opciones de pago */
+.fidelidad {
+    background: #fff;
+    border: 1px solid var(--borde);
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
+}
+.fidelidad-sellos { font-size: 1.4rem; letter-spacing: 3px; }
+.sello { color: var(--borde); }
+.sello.lleno { color: #e8b100; }
+.pago-opcion {
+    display: block;
+    border: 1px solid var(--borde);
+    border-radius: 12px;
+    padding: 14px;
+    margin-top: 8px;
+    font-weight: 600;
+    cursor: pointer;
+}

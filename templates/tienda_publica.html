@@ -25,6 +25,15 @@
     <p class="banner">📣 {{ oferta.texto }}</p>
 {% endif %}
 
+{% if fidelidad %}
+    <div class="fidelidad">
+        <div class="fidelidad-sellos">
+            {% for i in range(fidelidad.meta) %}<span class="sello {{ 'lleno' if i < fidelidad.sellos }}">★</span>{% endfor %}
+        </div>
+        <div class="meta">{{ fidelidad.sellos }}/{{ fidelidad.meta }} sellos hacia <strong>{{ fidelidad.premio }}</strong>{% if fidelidad.premios %} · 🎁 tienes {{ fidelidad.premios }} premio(s) por canjear{% endif %}</div>
+    </div>
+{% endif %}
+
 {% if n_carrito %}
     <a href="{{ url_for('carrito') }}" class="aviso-carrito">
         🛒 Tienes {{ '%g'|format(n_carrito) }} kg en el carrito — ver y finalizar

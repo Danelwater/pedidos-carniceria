@@ -13,6 +13,9 @@
     <div class="ticket-linea"><span>Estado</span>
         <span>{% if pedido.estado == 'listo' %}✅ Listo{% else %}⏳ En preparación{% endif %}</span>
     </div>
+    <div class="ticket-linea"><span>Pago</span>
+        <span>{% if pedido.pago == 'online' and pedido.pagado %}💳 Pagado online{% else %}🏪 Pagas en tienda{% endif %}</span>
+    </div>
     {% if pedido.hora_recogida %}
         <div class="ticket-linea"><span>Recogida</span><span>{{ pedido.hora_recogida }}</span></div>
     {% endif %}

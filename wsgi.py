@@ -17,3 +17,26 @@ db.init_db()
 if config.RUN_BOT:
     from app.bot import iniciar_en_hilo
     threading.Thread(target=iniciar_en_hilo, daemon=True).start()
+
+
+def _programador_recurrentes():
+    """Genera los pedidos recurrentes que toquen, una vez por hora. La función es
+    idempotente por día, así que repetir no crea pedidos de más."""
+    import time
+    while True:
+        try:
+            creados = db.generar_pedidos_recurrentes()
+            if creados:
+                from app import notify
+                for pid, chat_id, tid, prod, kg in creados:
+                    if chat_id and not str(chat_id).startswith("user-"):
+                        notify.enviar_mensaje(
+                            chat_id,
+                            "🔁 Tu pedido recurrente de %g kg de %s está en marcha." % (kg, prod),
+                        )
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(3600)
+
+
+threading.Thread(target=_programador_recurrentes, daemon=True).start()

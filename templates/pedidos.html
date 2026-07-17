@@ -27,7 +27,7 @@
     {% for p in pendientes %}
         <li class="card">
             <div class="card-body">
-                <div class="cliente">{{ p.cliente }}{% if p.hora_recogida %} <span class="tag">🕐 {{ p.hora_recogida }}</span>{% endif %}</div>
+                <div class="cliente">{{ p.cliente }}{% if p.hora_recogida %} <span class="tag">🕐 {{ p.hora_recogida }}</span>{% endif %}{% if p.pago == 'online' and p.pagado %} <span class="tag" style="color:#1a7f37;">💳 Pagado</span>{% endif %}</div>
                 <div class="detalle">
                     <span class="cantidad">{{ '%g'|format(p.cantidad_kg) }} kg</span>
                     <span class="producto">{{ p.producto_nombre }}</span>

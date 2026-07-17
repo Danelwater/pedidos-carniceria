@@ -142,6 +142,7 @@ def comprador_salir():
 @comprador_requerido
 def comprador():
     """Home del comprador: lista de carnicerías."""
+    db.generar_pedidos_recurrentes()  # crea los pedidos recurrentes que toquen hoy
     return render_template(
         "comprador.html",
         tiendas=db.get_tiendas_activas(),
@@ -168,6 +169,7 @@ def tienda_publica(tid):
         valoracion=db.media_valoracion(tid),
         avisos=db.get_avisos(tid, 5),
         en_horario=db.esta_en_horario(t),
+        fidelidad=db.get_fidelidad(tid, _web_id()),
         n_carrito=n_carrito,
     )
 
@@ -259,6 +261,9 @@ def confirmar_web():
     tienda = db.get_tienda(tid)
     hora = (request.form.get("hora_recogida") or "").strip()
     notas = (request.form.get("notas") or "").strip()
+    # Pago: 'online' (simulado, queda pagado) u 'tienda' (paga al recoger).
+    pago = "online" if request.form.get("pago") == "online" else "tienda"
+    pagado = 1 if pago == "online" else 0
     # Si la tienda tiene horario, la hora de recogida debe caer en una franja
     # abierta (no se puede recoger con la tienda cerrada).
     horas_validas = db.franjas_horas_disponibles(tienda)
@@ -269,7 +274,7 @@ def confirmar_web():
         ok, _ = db.crear_pedido(
             tienda_id=tid, cliente=nombre, producto_id=l["producto_id"],
             cantidad_kg=l["cantidad"], chat_id=wid,
-            hora_recogida=hora, notas=notas,
+            hora_recogida=hora, notas=notas, pago=pago, pagado=pagado,
         )
         if ok:
             registrados += 1
@@ -280,11 +285,40 @@ def confirmar_web():
 @app.route("/c/pedidos")
 @comprador_requerido
 def mis_pedidos():
+    db.generar_pedidos_recurrentes()
     return render_template(
         "mis_pedidos.html",
         pedidos=db.pedidos_de_cliente(_web_id()),
+        recurrentes=db.get_recurrentes_de_cliente(_web_id()),
         ok=request.args.get("ok"),
     )
+
+
+@app.route("/c/recurrente/crear", methods=["POST"])
+@comprador_requerido
+def crear_recurrente():
+    """Convierte un pedido en recurrente indefinido. El pago online es
+    obligatorio salvo que el carnicero haya eximido a este cliente."""
+    p = db.get_pedido(request.form.get("pedido_id", type=int))
+    if not p or p["chat_id"] != _web_id():
+        return redirect(url_for("mis_pedidos"))
+    cada = request.form.get("cada_dias", type=int) or 7
+    exento = db.es_exento_pago(p["tienda_id"], _web_id())
+    pago = "tienda" if exento else "online"  # recurrente: online obligatorio si no está exento
+    db.crear_recurrente(
+        tienda_id=p["tienda_id"], chat_id=_web_id(), cliente=p["cliente"],
+        producto_id=p["producto_id"], cantidad_kg=p["cantidad_kg"],
+        cada_dias=cada, hora=p["hora_recogida"], pago=pago,
+    )
+    return redirect(url_for("mis_pedidos"))
+
+
+@app.route("/c/recurrente/<int:rec_id>/activo", methods=["POST"])
+@comprador_requerido
+def toggle_recurrente(rec_id):
+    activar = request.form.get("activo") == "1"
+    db.set_recurrente_activo(rec_id, _web_id(), activar)
+    return redirect(url_for("mis_pedidos"))
 
 
 @app.route("/c/ticket/<int:pedido_id>")
@@ -558,6 +592,10 @@ def cambiar_activo(pid):
 def ajustes():
     tid = session["tienda_id"]
     tienda = _tienda_actual()
+    # Suscripciones recurrentes con el estado de exención de pago de cada cliente.
+    recurrentes = db.get_recurrentes_de_tienda(tid)
+    for r in recurrentes:
+        r["exento"] = db.es_exento_pago(tid, r["chat_id"])
     return render_template(
         "ajustes.html",
         tienda=tienda,
@@ -565,6 +603,7 @@ def ajustes():
         dias=list(enumerate(db._DIAS)),
         avisos=db.get_avisos(tid, 10),
         resenas=db.get_resenas(tid, 20),
+        recurrentes=recurrentes,
         guardado=request.args.get("ok") is not None,
         tab="ajustes",
     )
@@ -618,6 +657,26 @@ def borrar_aviso(aviso_id):
 def responder_resena(resena_id):
     respuesta = (request.form.get("respuesta") or "").strip()
     db.responder_resena(session["tienda_id"], resena_id, respuesta)
+    return redirect(url_for("ajustes"))
+
+
+@app.route("/ajustes/fidelidad", methods=["POST"])
+@login_requerido
+def guardar_fidelidad():
+    meta = _numero(request.form.get("meta"))
+    premio = (request.form.get("premio") or "").strip()
+    db.set_fidelidad(session["tienda_id"], int(meta or 0), premio)
+    return redirect(url_for("ajustes", ok=1))
+
+
+@app.route("/ajustes/exento", methods=["POST"])
+@login_requerido
+def cambiar_exento():
+    """Exime (o no) a un cliente de pagar online sus pedidos recurrentes."""
+    chat_id = request.form.get("chat_id")
+    exento = request.form.get("exento") == "1"
+    if chat_id:
+        db.set_exento_pago(session["tienda_id"], chat_id, exento)
     return redirect(url_for("ajustes"))
 
 

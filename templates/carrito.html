@@ -60,6 +60,13 @@
             <textarea name="notas" rows="2" placeholder="Ej.: cortado fino, sin hueso..."
                       style="width:100%;margin-top:6px;border:1px solid var(--borde);border-radius:12px;padding:14px;font-size:1.05rem;box-sizing:border-box;"></textarea>
         </label>
+        <div style="font-weight:700;margin-top:12px;">¿Cómo quieres pagar?</div>
+        <label class="pago-opcion">
+            <input type="radio" name="pago" value="tienda" checked> 🏪 Pago en la tienda al recoger
+        </label>
+        <label class="pago-opcion">
+            <input type="radio" name="pago" value="online"> 💳 Pago online ahora (simulado)
+        </label>
         <button type="submit" class="btn-enviar">✅ Confirmar pedido</button>
     </form>
     <a href="{{ url_for('tienda_publica', tid=car.tienda_id) }}" class="auth-alt" style="display:block;text-align:center;">

@@ -187,6 +187,52 @@ def _migraciones(conn):
                created_at TEXT NOT NULL
            )""" % PK
     )
+    # Fase C: forma de pago del pedido ('tienda' físico | 'online' simulado) y si
+    # está ya pagado.
+    if not _columna_existe(conn, "pedidos", "pago"):
+        conn.execute("ALTER TABLE pedidos ADD COLUMN pago TEXT NOT NULL DEFAULT 'tienda'")
+    if not _columna_existe(conn, "pedidos", "pagado"):
+        conn.execute("ALTER TABLE pedidos ADD COLUMN pagado INTEGER NOT NULL DEFAULT 0")
+    # Fase C: fidelidad (sellos). meta=0 desactiva la fidelidad.
+    if not _columna_existe(conn, "tiendas", "fidelidad_meta"):
+        conn.execute("ALTER TABLE tiendas ADD COLUMN fidelidad_meta INTEGER NOT NULL DEFAULT 0")
+    if not _columna_existe(conn, "tiendas", "fidelidad_premio"):
+        conn.execute("ALTER TABLE tiendas ADD COLUMN fidelidad_premio TEXT")
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS fidelidad (
+               tienda_id INTEGER NOT NULL REFERENCES tiendas(id),
+               chat_id   TEXT NOT NULL,
+               sellos    INTEGER NOT NULL DEFAULT 0,
+               premios   INTEGER NOT NULL DEFAULT 0,
+               PRIMARY KEY (tienda_id, chat_id)
+           )"""
+    )
+    # Fase C: clientes eximidos de pagar online los pedidos recurrentes (de fiar).
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS exentos_pago (
+               tienda_id INTEGER NOT NULL REFERENCES tiendas(id),
+               chat_id   TEXT NOT NULL,
+               PRIMARY KEY (tienda_id, chat_id)
+           )"""
+    )
+    # Fase C: pedidos recurrentes indefinidos ("cada semana lo mismo, para siempre").
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS recurrentes (
+               id              %s,
+               tienda_id       INTEGER NOT NULL REFERENCES tiendas(id),
+               chat_id         TEXT    NOT NULL,
+               cliente         TEXT    NOT NULL,
+               producto_id     INTEGER NOT NULL REFERENCES productos(id),
+               producto_nombre TEXT    NOT NULL,
+               cantidad_kg     REAL    NOT NULL,
+               cada_dias       INTEGER NOT NULL DEFAULT 7,
+               hora            TEXT,
+               pago            TEXT    NOT NULL DEFAULT 'online',
+               activo          INTEGER NOT NULL DEFAULT 1,
+               proxima         TEXT    NOT NULL,
+               created_at      TEXT    NOT NULL
+           )""" % PK
+    )
     # INVITADO es el código maestro (gratis licencia + mensualidad) durante pruebas.
     conn.execute(
         """INSERT INTO descuentos (codigo, tipo, valor, activo, maestro, usos, created_at)
@@ -742,6 +788,219 @@ def borrar_aviso(tienda_id, aviso_id):
         conn.close()
 
 
+# --------------------------------------------------------------- fidelidad ---
+
+def set_fidelidad(tienda_id, meta, premio):
+    """Configura la tarjeta de fidelidad: cada 'meta' sellos, el 'premio'.
+    meta=0 desactiva la fidelidad."""
+    premio = (premio or "").strip() or None
+    conn = _connect()
+    try:
+        conn.execute(
+            "UPDATE tiendas SET fidelidad_meta = ?, fidelidad_premio = ? WHERE id = ?",
+            (int(meta or 0), premio, tienda_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _sumar_sello(conn, tienda_id, chat_id):
+    """Suma un sello y, si se alcanza la meta, cuenta un premio y reinicia.
+    Se llama DENTRO de la transacción de crear_pedido (usa su conn)."""
+    meta = conn.execute(
+        "SELECT fidelidad_meta FROM tiendas WHERE id = ?", (tienda_id,)
+    ).fetchone()
+    meta = meta["fidelidad_meta"] if meta else 0
+    if not meta or meta <= 0:
+        return
+    conn.execute(
+        """INSERT INTO fidelidad (tienda_id, chat_id, sellos, premios)
+           VALUES (?, ?, 1, 0)
+           ON CONFLICT (tienda_id, chat_id) DO UPDATE SET sellos = fidelidad.sellos + 1""",
+        (tienda_id, chat_id),
+    )
+    fila = conn.execute(
+        "SELECT sellos, premios FROM fidelidad WHERE tienda_id = ? AND chat_id = ?",
+        (tienda_id, chat_id),
+    ).fetchone()
+    if fila and fila["sellos"] >= meta:
+        conn.execute(
+            "UPDATE fidelidad SET sellos = sellos - ?, premios = premios + 1 "
+            "WHERE tienda_id = ? AND chat_id = ?",
+            (meta, tienda_id, chat_id),
+        )
+
+
+def get_fidelidad(tienda_id, chat_id):
+    """Estado de fidelidad de un cliente en una tienda: sellos, meta, premio y
+    premios pendientes. Devuelve None si la tienda no tiene fidelidad activa."""
+    conn = _connect()
+    try:
+        t = conn.execute(
+            "SELECT fidelidad_meta, fidelidad_premio FROM tiendas WHERE id = ?",
+            (tienda_id,),
+        ).fetchone()
+        if not t or not t["fidelidad_meta"]:
+            return None
+        f = conn.execute(
+            "SELECT sellos, premios FROM fidelidad WHERE tienda_id = ? AND chat_id = ?",
+            (tienda_id, str(chat_id)),
+        ).fetchone()
+    finally:
+        conn.close()
+    return {
+        "sellos": f["sellos"] if f else 0,
+        "premios": f["premios"] if f else 0,
+        "meta": t["fidelidad_meta"],
+        "premio": t["fidelidad_premio"] or "un regalo",
+    }
+
+
+# ----------------------------------------------------- exenciones de pago ---
+
+def es_exento_pago(tienda_id, chat_id):
+    conn = _connect()
+    try:
+        row = conn.execute(
+            "SELECT 1 FROM exentos_pago WHERE tienda_id = ? AND chat_id = ?",
+            (tienda_id, str(chat_id)),
+        ).fetchone()
+    finally:
+        conn.close()
+    return row is not None
+
+
+def set_exento_pago(tienda_id, chat_id, exento):
+    conn = _connect()
+    try:
+        if exento:
+            conn.execute(
+                "INSERT INTO exentos_pago (tienda_id, chat_id) VALUES (?, ?) "
+                "ON CONFLICT (tienda_id, chat_id) DO NOTHING",
+                (tienda_id, str(chat_id)),
+            )
+        else:
+            conn.execute(
+                "DELETE FROM exentos_pago WHERE tienda_id = ? AND chat_id = ?",
+                (tienda_id, str(chat_id)),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+# ------------------------------------------------------ pedidos recurrentes ---
+
+def crear_recurrente(tienda_id, chat_id, cliente, producto_id, cantidad_kg,
+                     cada_dias=7, hora=None, pago="online"):
+    """Crea una suscripción de pedido recurrente. Devuelve el id o None."""
+    hora = (hora or "").strip() or None
+    pago = "online" if pago == "online" else "tienda"
+    conn = _connect()
+    try:
+        prod = conn.execute(
+            "SELECT nombre FROM productos WHERE id = ? AND tienda_id = ?",
+            (producto_id, tienda_id),
+        ).fetchone()
+        if prod is None:
+            return None
+        proxima = datetime.now(timezone.utc).date().isoformat()  # el primero, ya
+        nuevo_id = _insert_id(
+            conn,
+            """INSERT INTO recurrentes
+                 (tienda_id, chat_id, cliente, producto_id, producto_nombre,
+                  cantidad_kg, cada_dias, hora, pago, activo, proxima, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)""",
+            (tienda_id, str(chat_id), cliente, producto_id, prod["nombre"],
+             cantidad_kg, int(cada_dias or 7), hora, pago, proxima, _now()),
+        )
+        conn.commit()
+        return nuevo_id
+    finally:
+        conn.close()
+
+
+def get_recurrentes_de_cliente(chat_id):
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            """SELECT r.*, t.nombre AS tienda FROM recurrentes r
+               JOIN tiendas t ON t.id = r.tienda_id
+               WHERE r.chat_id = ? ORDER BY r.id DESC""",
+            (str(chat_id),),
+        ).fetchall()
+    finally:
+        conn.close()
+    return [dict(r) for r in rows]
+
+
+def get_recurrentes_de_tienda(tienda_id):
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            "SELECT * FROM recurrentes WHERE tienda_id = ? ORDER BY id DESC",
+            (tienda_id,),
+        ).fetchall()
+    finally:
+        conn.close()
+    return [dict(r) for r in rows]
+
+
+def set_recurrente_activo(recurrente_id, chat_id, activo):
+    """Activa/pausa una suscripción (solo su dueño, por chat_id)."""
+    conn = _connect()
+    try:
+        conn.execute(
+            "UPDATE recurrentes SET activo = ? WHERE id = ? AND chat_id = ?",
+            (1 if activo else 0, recurrente_id, str(chat_id)),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def generar_pedidos_recurrentes():
+    """Crea los pedidos de las suscripciones cuya fecha 'proxima' ya llegó y
+    avanza su próxima fecha. Idempotente por día. Devuelve la lista de pedidos
+    creados [(pedido_id, chat_id, tienda_id, producto_nombre, cantidad_kg)]."""
+    hoy = datetime.now(timezone.utc).date()
+    creados = []
+    conn = _connect()
+    try:
+        pendientes = conn.execute(
+            "SELECT * FROM recurrentes WHERE activo = 1 AND proxima <= ?",
+            (hoy.isoformat(),),
+        ).fetchall()
+    finally:
+        conn.close()
+    for r in pendientes:
+        # El recurrente online se marca pagado (pago simulado). El exento paga en tienda.
+        exento = es_exento_pago(r["tienda_id"], r["chat_id"])
+        pago = "tienda" if (exento or r["pago"] != "online") else "online"
+        pagado = 0 if pago == "tienda" else 1
+        ok, pid = crear_pedido(
+            tienda_id=r["tienda_id"], cliente=r["cliente"],
+            producto_id=r["producto_id"], cantidad_kg=r["cantidad_kg"],
+            chat_id=r["chat_id"], hora_recogida=r["hora"], notas="Pedido recurrente",
+            pago=pago, pagado=pagado,
+        )
+        # Avanza la próxima fecha aunque falle por falta de stock (no se acumula).
+        proxima = (hoy + timedelta(days=int(r["cada_dias"] or 7))).isoformat()
+        conn2 = _connect()
+        try:
+            conn2.execute(
+                "UPDATE recurrentes SET proxima = ? WHERE id = ?", (proxima, r["id"])
+            )
+            conn2.commit()
+        finally:
+            conn2.close()
+        if ok:
+            creados.append((pid, r["chat_id"], r["tienda_id"],
+                            r["producto_nombre"], r["cantidad_kg"]))
+    return creados
+
+
 def resumen_dia(tienda_id):
     """Resumen de las últimas 24h de una tienda: nº de pedidos, ingresos y el
     producto más pedido (en kg)."""
@@ -903,11 +1162,14 @@ def buscar_producto_en_tiendas(nombre):
 # ----------------------------------------------------------------- pedidos ---
 
 def crear_pedido(tienda_id, cliente, producto_id, cantidad_kg, chat_id=None,
-                 hora_recogida=None, notas=None):
+                 hora_recogida=None, notas=None, pago="tienda", pagado=0):
     """Registra un pedido descontando stock de forma atómica.
+    pago: 'tienda' (paga físicamente) | 'online' (pago simulado). pagado: 0/1.
     Devuelve (True, pedido_id) o (False, stock_disponible)."""
     hora_recogida = (hora_recogida or "").strip() or None
     notas = (notas or "").strip() or None
+    pago = "online" if pago == "online" else "tienda"
+    pagado = 1 if pagado else 0
     conn = _connect()
     try:
         prod = conn.execute(
@@ -927,12 +1189,15 @@ def crear_pedido(tienda_id, cliente, producto_id, cantidad_kg, chat_id=None,
             conn,
             """INSERT INTO pedidos
                  (tienda_id, cliente, producto_id, producto_nombre, cantidad_kg,
-                  precio_kg, estado, chat_id, hora_recogida, notas, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, 'pendiente', ?, ?, ?, ?)""",
+                  precio_kg, estado, chat_id, hora_recogida, notas, pago, pagado, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, 'pendiente', ?, ?, ?, ?, ?, ?)""",
             (tienda_id, cliente, producto_id, prod["nombre"], cantidad_kg,
              prod["precio_kg"], str(chat_id) if chat_id is not None else None,
-             hora_recogida, notas, _now()),
+             hora_recogida, notas, pago, pagado, _now()),
         )
+        # Fidelidad: cada pedido suma un sello (si el cliente está identificado).
+        if chat_id is not None:
+            _sumar_sello(conn, tienda_id, str(chat_id))
         conn.commit()
         return (True, nuevo_id)
     finally:
