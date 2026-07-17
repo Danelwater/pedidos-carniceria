@@ -20,10 +20,13 @@
         <li class="card {{ 'done' if p.estado == 'listo' }}">
             <div class="card-body">
                 <div class="cliente">{{ '%g'|format(p.cantidad_kg) }} kg · {{ p.producto_nombre }}</div>
-                <div class="meta">{{ p.tienda }} · {{ '%.2f'|format(p.cantidad_kg * p.precio_kg) }} €</div>
-                <form method="post" action="{{ url_for('repetir_pedido', pedido_id=p.id) }}" style="margin-top:8px;">
-                    <button type="submit" class="btn-guardar">🔁 Pedir otra vez</button>
-                </form>
+                <div class="meta">{{ p.tienda }} · {{ '%.2f'|format(p.cantidad_kg * p.precio_kg) }} €{% if p.hora_recogida %} · 🕐 {{ p.hora_recogida }}{% endif %}</div>
+                <div style="display:flex;gap:8px;margin-top:8px;">
+                    <a href="{{ url_for('ticket', pedido_id=p.id) }}" class="btn-guardar" style="text-decoration:none;text-align:center;flex:1;">🧾 Ticket</a>
+                    <form method="post" action="{{ url_for('repetir_pedido', pedido_id=p.id) }}" style="flex:1;">
+                        <button type="submit" class="btn-guardar" style="width:100%;">🔁 Otra vez</button>
+                    </form>
+                </div>
             </div>
             {% if p.estado == 'listo' %}
                 <span class="tag">✓ Listo</span>

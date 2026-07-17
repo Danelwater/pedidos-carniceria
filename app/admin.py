@@ -166,6 +166,8 @@ def tienda_publica(tid):
         oferta=db.ultima_oferta(tid),
         resenas=db.get_resenas(tid, 8),
         valoracion=db.media_valoracion(tid),
+        avisos=db.get_avisos(tid, 5),
+        en_horario=db.esta_en_horario(t),
         n_carrito=n_carrito,
     )
 
@@ -226,9 +228,12 @@ def carrito():
     if not car.get("lineas"):
         return render_template("carrito.html", car=None)
     total = sum(l["precio"] * l["cantidad"] for l in car["lineas"])
+    tienda = db.get_tienda(car["tienda_id"])
     return render_template(
-        "carrito.html", car=car, tienda=db.get_tienda(car["tienda_id"]),
+        "carrito.html", car=car, tienda=tienda,
         total=total, comprador=db.get_comprador(session["comprador_id"]),
+        horas=db.franjas_horas_disponibles(tienda),
+        tiene_horario=bool(db.get_horario(tienda)),
     )
 
 
@@ -251,11 +256,20 @@ def confirmar_web():
     nombre = db.get_comprador(session["comprador_id"])["nombre"]
     wid = _web_id()
     tid = car["tienda_id"]
+    tienda = db.get_tienda(tid)
+    hora = (request.form.get("hora_recogida") or "").strip()
+    notas = (request.form.get("notas") or "").strip()
+    # Si la tienda tiene horario, la hora de recogida debe caer en una franja
+    # abierta (no se puede recoger con la tienda cerrada).
+    horas_validas = db.franjas_horas_disponibles(tienda)
+    if horas_validas and hora and hora not in horas_validas:
+        hora = ""  # hora inválida: se ignora y el carnicero la fija luego
     registrados = 0
     for l in car["lineas"]:
         ok, _ = db.crear_pedido(
             tienda_id=tid, cliente=nombre, producto_id=l["producto_id"],
             cantidad_kg=l["cantidad"], chat_id=wid,
+            hora_recogida=hora, notas=notas,
         )
         if ok:
             registrados += 1
@@ -270,6 +284,18 @@ def mis_pedidos():
         "mis_pedidos.html",
         pedidos=db.pedidos_de_cliente(_web_id()),
         ok=request.args.get("ok"),
+    )
+
+
+@app.route("/c/ticket/<int:pedido_id>")
+@comprador_requerido
+def ticket(pedido_id):
+    """Ticket digital de un pedido (solo el dueño del pedido puede verlo)."""
+    p = db.get_pedido(pedido_id)
+    if not p or p["chat_id"] != _web_id():
+        return redirect(url_for("mis_pedidos"))
+    return render_template(
+        "ticket.html", pedido=p, tienda=db.get_tienda(p["tienda_id"]),
     )
 
 
@@ -493,8 +519,9 @@ def nuevo_producto():
     nombre = (request.form.get("nombre") or "").strip()
     precio = _numero(request.form.get("precio"))
     stock = _numero(request.form.get("stock"))
+    categoria = (request.form.get("categoria") or "").strip()
     if nombre and precio is not None and stock is not None:
-        db.crear_producto(session["tienda_id"], nombre, precio, stock)
+        db.crear_producto(session["tienda_id"], nombre, precio, stock, categoria)
     return redirect(url_for("catalogo"))
 
 
@@ -522,6 +549,76 @@ def cambiar_activo(pid):
     if _es_mio_producto(pid):
         db.toggle_producto_activo(pid)
     return redirect(url_for("catalogo"))
+
+
+# ------------------------------------------------------------ 2b) Ajustes ---
+
+@app.route("/ajustes")
+@login_requerido
+def ajustes():
+    tid = session["tienda_id"]
+    tienda = _tienda_actual()
+    return render_template(
+        "ajustes.html",
+        tienda=tienda,
+        horario=db.get_horario(tienda),
+        dias=list(enumerate(db._DIAS)),
+        avisos=db.get_avisos(tid, 10),
+        resenas=db.get_resenas(tid, 20),
+        guardado=request.args.get("ok") is not None,
+        tab="ajustes",
+    )
+
+
+@app.route("/ajustes/horario", methods=["POST"])
+@login_requerido
+def guardar_horario():
+    """Construye el horario semanal desde el formulario (mañana y tarde por día)."""
+    f = request.form
+    horario = {}
+    for d in range(7):
+        franjas = []
+        for turno in ("m", "t"):
+            ini = (f.get(f"d{d}_{turno}_ini") or "").strip()
+            fin = (f.get(f"d{d}_{turno}_fin") or "").strip()
+            if ini and fin and ini < fin:
+                franjas.append([ini, fin])
+        if franjas:
+            horario[str(d)] = franjas
+    db.set_horario(session["tienda_id"], horario)
+    return redirect(url_for("ajustes", ok=1))
+
+
+@app.route("/ajustes/tiempo", methods=["POST"])
+@login_requerido
+def guardar_tiempo():
+    minutos = _numero(request.form.get("tiempo_prep"))
+    db.set_tiempo_prep(session["tienda_id"], int(minutos or 0))
+    return redirect(url_for("ajustes", ok=1))
+
+
+@app.route("/aviso", methods=["POST"])
+@login_requerido
+def crear_aviso():
+    texto = (request.form.get("texto") or "").strip()
+    if texto:
+        db.crear_aviso(session["tienda_id"], texto)
+    return redirect(url_for("ajustes"))
+
+
+@app.route("/aviso/borrar/<int:aviso_id>", methods=["POST"])
+@login_requerido
+def borrar_aviso(aviso_id):
+    db.borrar_aviso(session["tienda_id"], aviso_id)
+    return redirect(url_for("ajustes"))
+
+
+@app.route("/resena/<int:resena_id>/responder", methods=["POST"])
+@login_requerido
+def responder_resena(resena_id):
+    respuesta = (request.form.get("respuesta") or "").strip()
+    db.responder_resena(session["tienda_id"], resena_id, respuesta)
+    return redirect(url_for("ajustes"))
 
 
 # ------------------------------------------------------------- 3) Ofertas ---

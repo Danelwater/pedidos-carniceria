@@ -27,11 +27,12 @@
     {% for p in pendientes %}
         <li class="card">
             <div class="card-body">
-                <div class="cliente">{{ p.cliente }}</div>
+                <div class="cliente">{{ p.cliente }}{% if p.hora_recogida %} <span class="tag">🕐 {{ p.hora_recogida }}</span>{% endif %}</div>
                 <div class="detalle">
                     <span class="cantidad">{{ '%g'|format(p.cantidad_kg) }} kg</span>
                     <span class="producto">{{ p.producto_nombre }}</span>
                 </div>
+                {% if p.notas %}<div class="meta">📝 {{ p.notas }}</div>{% endif %}
             </div>
             <form method="post" action="{{ url_for('marcar_listo', pedido_id=p.id) }}">
                 <button type="submit" class="btn-listo">✓ Listo</button>

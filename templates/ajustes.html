@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="section-head"><h1>Ajustes</h1></div>
+{% if guardado %}<p class="banner">✅ Guardado.</p>{% endif %}
+
+<!-- Tiempo estimado de preparación -->
+<div class="section-head sub"><h2>⏱️ Tiempo de preparación</h2></div>
+<p class="ayuda">Cuánto tardas de media en tener un pedido listo. Se le muestra al cliente.</p>
+<form method="post" action="{{ url_for('guardar_tiempo') }}" class="oferta-form">
+    <div class="campo-fila">
+        <input type="number" inputmode="numeric" name="tiempo_prep" min="0" step="5"
+               value="{{ tienda.tiempo_prep or 0 }}"
+               style="flex:1;border:1px solid var(--borde);border-radius:10px;padding:12px;text-align:center;font-weight:700;">
+        <span style="align-self:center;font-weight:700;">minutos</span>
+    </div>
+    <button type="submit" class="btn-enviar">Guardar tiempo</button>
+</form>
+
+<!-- Horario automático -->
+<div class="section-head sub"><h2>🕐 Horario</h2></div>
+<p class="ayuda">Marca las horas de apertura de cada día (mañana y tarde). Los clientes
+pueden pedir aunque esté cerrado, pero solo podrán elegir hora de recogida dentro
+del horario. Deja un día en blanco si cierras.</p>
+<form method="post" action="{{ url_for('guardar_horario') }}" class="oferta-form">
+    <ul class="cards">
+    {% for i, nombre in dias %}
+        {% set franjas = horario.get(i|string) or [] %}
+        {% set manana = franjas[0] if franjas|length > 0 else ['',''] %}
+        {% set tarde  = franjas[1] if franjas|length > 1 else ['',''] %}
+        <li class="prod">
+            <div class="prod-cabecera"><span class="prod-nombre">{{ nombre }}</span></div>
+            <div class="campo">
+                <label>Mañana</label>
+                <div class="campo-fila">
+                    <input type="time" name="d{{ i }}_m_ini" value="{{ manana[0] }}">
+                    <span style="align-self:center;">a</span>
+                    <input type="time" name="d{{ i }}_m_fin" value="{{ manana[1] }}">
+                </div>
+                <label>Tarde</label>
+                <div class="campo-fila">
+                    <input type="time" name="d{{ i }}_t_ini" value="{{ tarde[0] }}">
+                    <span style="align-self:center;">a</span>
+                    <input type="time" name="d{{ i }}_t_fin" value="{{ tarde[1] }}">
+                </div>
+            </div>
+        </li>
+    {% endfor %}
+    </ul>
+    <button type="submit" class="btn-enviar">Guardar horario</button>
+</form>
+
+<!-- Avisos -->
+<div class="section-head sub"><h2>📌 Avisos</h2></div>
+<p class="ayuda">Notas que verán los clientes en tu página (p. ej. "Cerrado el lunes por fiesta").</p>
+<form method="post" action="{{ url_for('crear_aviso') }}" class="oferta-form">
+    <textarea name="texto" rows="2" required placeholder="Escribe un aviso para tus clientes"></textarea>
+    <button type="submit" class="btn-enviar">Publicar aviso</button>
+</form>
+{% if avisos %}
+    <ul class="cards">
+    {% for a in avisos %}
+        <li class="card"><div class="card-body">
+            <div class="cliente">{{ a.texto }}</div>
+        </div>
+        <form method="post" action="{{ url_for('borrar_aviso', aviso_id=a.id) }}">
+            <button type="submit" class="btn-quitar">Borrar</button>
+        </form>
+        </li>
+    {% endfor %}
+    </ul>
+{% endif %}
+
+<!-- Reseñas -->
+<div class="section-head sub"><h2>⭐ Opiniones de clientes</h2></div>
+{% if resenas %}
+    <ul class="cards">
+    {% for r in resenas %}
+        <li class="prod">
+            <div class="prod-cabecera">
+                <span class="prod-nombre">{{ '★' * r.estrellas }}{{ '☆' * (5 - r.estrellas) }}</span>
+            </div>
+            {% if r.comentario %}<p class="ayuda">"{{ r.comentario }}"</p>{% endif %}
+            {% if r.respuesta %}
+                <p class="banner">↩️ Tu respuesta: {{ r.respuesta }}</p>
+            {% endif %}
+            <form method="post" action="{{ url_for('responder_resena', resena_id=r.id) }}" class="campo">
+                <textarea name="respuesta" rows="2"
+                          placeholder="Responder a este cliente">{{ r.respuesta or '' }}</textarea>
+                <button type="submit" class="btn-guardar" style="min-height:44px;">Responder</button>
+            </form>
+        </li>
+    {% endfor %}
+    </ul>
+{% else %}
+    <p class="ayuda">Aún no tienes opiniones con comentario.</p>
+{% endif %}
+
+{% endblock %}

@@ -8,9 +8,18 @@
 </div>
 <p class="ayuda">📍 {{ tienda.direccion }}</p>
 
-{% if not tienda.abierta %}
-    <p class="error">🔴 Esta carnicería está cerrada ahora mismo. Puedes mirar el catálogo, pero quizá tarden en preparar tu pedido.</p>
+{% if not tienda.abierta or not en_horario %}
+    <p class="error">🔴 Cerrada ahora mismo. Puedes hacer tu pedido igualmente y elegir
+    una hora de recogida dentro del horario de apertura.</p>
 {% endif %}
+
+{% if tienda.tiempo_prep %}
+    <p class="ayuda">⏱️ Preparan los pedidos en ~{{ tienda.tiempo_prep }} min de media.</p>
+{% endif %}
+
+{% for a in avisos %}
+    <p class="banner">📌 {{ a.texto }}</p>
+{% endfor %}
 
 {% if oferta %}
     <p class="banner">📣 {{ oferta.texto }}</p>
@@ -59,6 +68,9 @@
         <li class="card"><div class="card-body">
             <div class="cliente">{{ '⭐' * r.estrellas }}</div>
             <div class="meta">{{ r.comentario }}</div>
+            {% if r.respuesta %}
+                <div class="meta" style="margin-top:6px;color:var(--rojo);">↩️ {{ tienda.nombre }}: {{ r.respuesta }}</div>
+            {% endif %}
         </div></li>
     {% endfor %}
     </ul>

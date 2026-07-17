@@ -498,3 +498,20 @@ main { max-width: 680px; margin: 0 auto; padding: 16px; }
     .cliente { font-size: 1.25rem; }
     .section-head h1 { font-size: 1.35rem; }
 }
+
+/* ---------------------------------------------------------- ticket digital */
+.ticket {
+    background: #fff;
+    border: 1px dashed var(--borde);
+    border-radius: 14px;
+    padding: 20px;
+    max-width: 380px;
+    margin: 0 auto 16px;
+    font-variant-numeric: tabular-nums;
+}
+.ticket hr { border: none; border-top: 1px dashed var(--borde); margin: 12px 0; }
+.ticket-tienda { text-align: center; font-weight: 800; font-size: 1.3rem; color: var(--rojo); }
+.ticket-dir { text-align: center; color: var(--gris); font-size: .9rem; }
+.ticket-linea { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+.ticket-notas { background: #faf7f5; border-radius: 8px; padding: 10px; }
+.ticket-pie { text-align: center; color: var(--gris); font-size: .85rem; }

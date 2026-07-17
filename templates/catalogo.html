@@ -21,6 +21,13 @@ desactívalo y el bot dejará de ofrecerlo.</p>
                 <input type="text" inputmode="decimal" name="stock" required placeholder="0">
             </label>
         </div>
+        <label>Categoría (opcional)
+            <input type="text" name="categoria" list="cats" placeholder="Ej.: Ternera, Cerdo, Pollo, Embutido">
+        </label>
+        <datalist id="cats">
+            <option value="Ternera"><option value="Cerdo"><option value="Pollo">
+            <option value="Cordero"><option value="Embutido"><option value="Ofertas">
+        </datalist>
         <button type="submit" class="btn-enviar">Añadir al catálogo</button>
     </form>
 </details>
@@ -43,7 +50,7 @@ desactívalo y el bot dejará de ofrecerlo.</p>
 {% for p in productos %}
     <li class="prod {{ 'inactivo' if not p.activo }}">
         <div class="prod-cabecera">
-            <span class="prod-nombre">{{ p.nombre }}</span>
+            <span class="prod-nombre">{{ p.nombre }}{% if p.categoria %} <small style="color:var(--gris,#888);font-weight:400;">· {{ p.categoria }}</small>{% endif %}</span>
             {% if p.activo %}
                 <span class="estado on">A la venta</span>
             {% else %}

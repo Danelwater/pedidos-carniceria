@@ -162,6 +162,31 @@ def _migraciones(conn):
         conn.execute("ALTER TABLE descuentos ADD COLUMN maestro INTEGER NOT NULL DEFAULT 0")
     if not _columna_existe(conn, "licencias", "maestro"):
         conn.execute("ALTER TABLE licencias ADD COLUMN maestro INTEGER NOT NULL DEFAULT 0")
+    # Fase B: pedidos con hora de recogida y notas.
+    if not _columna_existe(conn, "pedidos", "hora_recogida"):
+        conn.execute("ALTER TABLE pedidos ADD COLUMN hora_recogida TEXT")
+    if not _columna_existe(conn, "pedidos", "notas"):
+        conn.execute("ALTER TABLE pedidos ADD COLUMN notas TEXT")
+    # Fase B: categoría del producto (para agrupar el catálogo).
+    if not _columna_existe(conn, "productos", "categoria"):
+        conn.execute("ALTER TABLE productos ADD COLUMN categoria TEXT")
+    # Fase B: horario semanal (JSON) y tiempo de preparación estimado (minutos).
+    if not _columna_existe(conn, "tiendas", "horario"):
+        conn.execute("ALTER TABLE tiendas ADD COLUMN horario TEXT")
+    if not _columna_existe(conn, "tiendas", "tiempo_prep"):
+        conn.execute("ALTER TABLE tiendas ADD COLUMN tiempo_prep INTEGER NOT NULL DEFAULT 0")
+    # Fase B: respuesta del carnicero a una reseña.
+    if not _columna_existe(conn, "resenas", "respuesta"):
+        conn.execute("ALTER TABLE resenas ADD COLUMN respuesta TEXT")
+    # Fase B: tablón de avisos por tienda.
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS avisos (
+               id         %s,
+               tienda_id  INTEGER NOT NULL REFERENCES tiendas(id),
+               texto      TEXT NOT NULL,
+               created_at TEXT NOT NULL
+           )""" % PK
+    )
     # INVITADO es el código maestro (gratis licencia + mensualidad) durante pruebas.
     conn.execute(
         """INSERT INTO descuentos (codigo, tipo, valor, activo, maestro, usos, created_at)
@@ -585,6 +610,138 @@ def set_tienda_abierta(tienda_id, abierta):
         conn.close()
 
 
+# ------------------------------------------------ horario / tiempo de prep ---
+# El horario es un JSON: {"0": [["09:00","14:00"],["17:00","20:00"]], ...}
+# donde la clave es el día de la semana (0=lunes ... 6=domingo) y el valor es
+# una lista de franjas [apertura, cierre]. Si un día no aparece, está cerrado.
+
+_DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
+
+
+def set_horario(tienda_id, horario_dict):
+    """Guarda el horario semanal (dict) como JSON. Pasa {} para 'sin horario'."""
+    conn = _connect()
+    try:
+        conn.execute(
+            "UPDATE tiendas SET horario = ? WHERE id = ?",
+            (json.dumps(horario_dict or {}), tienda_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def set_tiempo_prep(tienda_id, minutos):
+    conn = _connect()
+    try:
+        conn.execute(
+            "UPDATE tiendas SET tiempo_prep = ? WHERE id = ?",
+            (int(minutos or 0), tienda_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_horario(tienda):
+    """Devuelve el horario (dict) de una tienda (dict) o {} si no tiene."""
+    if not tienda:
+        return {}
+    bruto = tienda.get("horario") if isinstance(tienda, dict) else None
+    if not bruto:
+        return {}
+    try:
+        return json.loads(bruto)
+    except (ValueError, TypeError):
+        return {}
+
+
+def _ahora_local():
+    """Hora actual. Usamos UTC como referencia común (sin dependencias de zona)."""
+    return datetime.now(timezone.utc)
+
+
+def esta_en_horario(tienda, momento=None):
+    """¿La tienda está dentro de su horario de apertura ahora mismo?
+    Si no tiene horario configurado, se considera SIEMPRE dentro de horario
+    (manda entonces el interruptor manual 'abierta')."""
+    horario = get_horario(tienda)
+    if not horario:
+        return True
+    m = momento or _ahora_local()
+    franjas = horario.get(str(m.weekday())) or []
+    hhmm = m.strftime("%H:%M")
+    for franja in franjas:
+        if len(franja) == 2 and franja[0] <= hhmm < franja[1]:
+            return True
+    return False
+
+
+def franjas_horas_disponibles(tienda, dia_weekday=None, paso_min=30, momento=None):
+    """Lista de horas ('HH:MM') a las que se puede recoger un pedido HOY (o el
+    día indicado), dentro del horario de apertura y ya pasadas de la hora actual.
+    Si la tienda no tiene horario, devuelve [] (el cliente escribe la hora libre)."""
+    horario = get_horario(tienda)
+    if not horario:
+        return []
+    m = momento or _ahora_local()
+    dia = m.weekday() if dia_weekday is None else dia_weekday
+    franjas = horario.get(str(dia)) or []
+    ahora_hhmm = m.strftime("%H:%M") if dia == m.weekday() else "00:00"
+    horas = []
+    for apertura, cierre in franjas:
+        h, mnt = int(apertura[:2]), int(apertura[3:5])
+        fin_h, fin_m = int(cierre[:2]), int(cierre[3:5])
+        actual = h * 60 + mnt
+        fin = fin_h * 60 + fin_m
+        while actual < fin:
+            etq = "%02d:%02d" % (actual // 60, actual % 60)
+            if etq >= ahora_hhmm:
+                horas.append(etq)
+            actual += paso_min
+    return horas
+
+
+# ------------------------------------------------------------------ avisos ---
+
+def crear_aviso(tienda_id, texto):
+    texto = (texto or "").strip()
+    if not texto:
+        return
+    conn = _connect()
+    try:
+        conn.execute(
+            "INSERT INTO avisos (tienda_id, texto, created_at) VALUES (?, ?, ?)",
+            (tienda_id, texto, _now()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_avisos(tienda_id, limite=10):
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            "SELECT id, texto, created_at FROM avisos WHERE tienda_id = ? ORDER BY id DESC LIMIT ?",
+            (tienda_id, limite),
+        ).fetchall()
+    finally:
+        conn.close()
+    return [dict(r) for r in rows]
+
+
+def borrar_aviso(tienda_id, aviso_id):
+    conn = _connect()
+    try:
+        conn.execute(
+            "DELETE FROM avisos WHERE id = ? AND tienda_id = ?", (aviso_id, tienda_id)
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def resumen_dia(tienda_id):
     """Resumen de las últimas 24h de una tienda: nº de pedidos, ingresos y el
     producto más pedido (en kg)."""
@@ -635,15 +792,17 @@ def get_producto(producto_id):
     return dict(row) if row else None
 
 
-def crear_producto(tienda_id, nombre, precio_kg, stock_kg):
+def crear_producto(tienda_id, nombre, precio_kg, stock_kg, categoria=None):
+    categoria = (categoria or "").strip() or None
     conn = _connect()
     try:
         conn.execute(
-            """INSERT INTO productos (tienda_id, nombre, precio_kg, stock_kg)
-               VALUES (?, ?, ?, ?)
+            """INSERT INTO productos (tienda_id, nombre, precio_kg, stock_kg, categoria)
+               VALUES (?, ?, ?, ?, ?)
                ON CONFLICT (tienda_id, nombre) DO UPDATE SET
-                   precio_kg = excluded.precio_kg, stock_kg = excluded.stock_kg, activo = 1""",
-            (tienda_id, nombre, precio_kg, stock_kg),
+                   precio_kg = excluded.precio_kg, stock_kg = excluded.stock_kg,
+                   categoria = excluded.categoria, activo = 1""",
+            (tienda_id, nombre, precio_kg, stock_kg, categoria),
         )
         conn.commit()
     finally:
@@ -743,9 +902,12 @@ def buscar_producto_en_tiendas(nombre):
 
 # ----------------------------------------------------------------- pedidos ---
 
-def crear_pedido(tienda_id, cliente, producto_id, cantidad_kg, chat_id=None):
+def crear_pedido(tienda_id, cliente, producto_id, cantidad_kg, chat_id=None,
+                 hora_recogida=None, notas=None):
     """Registra un pedido descontando stock de forma atómica.
     Devuelve (True, pedido_id) o (False, stock_disponible)."""
+    hora_recogida = (hora_recogida or "").strip() or None
+    notas = (notas or "").strip() or None
     conn = _connect()
     try:
         prod = conn.execute(
@@ -765,10 +927,11 @@ def crear_pedido(tienda_id, cliente, producto_id, cantidad_kg, chat_id=None):
             conn,
             """INSERT INTO pedidos
                  (tienda_id, cliente, producto_id, producto_nombre, cantidad_kg,
-                  precio_kg, estado, chat_id, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, 'pendiente', ?, ?)""",
+                  precio_kg, estado, chat_id, hora_recogida, notas, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, 'pendiente', ?, ?, ?, ?)""",
             (tienda_id, cliente, producto_id, prod["nombre"], cantidad_kg,
-             prod["precio_kg"], str(chat_id) if chat_id is not None else None, _now()),
+             prod["precio_kg"], str(chat_id) if chat_id is not None else None,
+             hora_recogida, notas, _now()),
         )
         conn.commit()
         return (True, nuevo_id)
@@ -1039,11 +1202,12 @@ def guardar_resena(tienda_id, chat_id, estrellas, comentario=None):
 
 
 def get_resenas(tienda_id, limite=20):
-    """Reseñas con comentario de una tienda, de la más reciente a la más antigua."""
+    """Reseñas con comentario de una tienda, de la más reciente a la más antigua.
+    Incluye la respuesta del carnicero si la hay."""
     conn = _connect()
     try:
         rows = conn.execute(
-            """SELECT estrellas, comentario, created_at FROM resenas
+            """SELECT id, estrellas, comentario, respuesta, created_at FROM resenas
                WHERE tienda_id = ? AND comentario IS NOT NULL
                ORDER BY id DESC LIMIT ?""",
             (tienda_id, limite),
@@ -1051,6 +1215,20 @@ def get_resenas(tienda_id, limite=20):
     finally:
         conn.close()
     return [dict(r) for r in rows]
+
+
+def responder_resena(tienda_id, resena_id, respuesta):
+    """El carnicero responde a una reseña de SU tienda (verifica tienda_id)."""
+    respuesta = (respuesta or "").strip() or None
+    conn = _connect()
+    try:
+        conn.execute(
+            "UPDATE resenas SET respuesta = ? WHERE id = ? AND tienda_id = ?",
+            (respuesta, resena_id, tienda_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def media_valoracion(tienda_id):
