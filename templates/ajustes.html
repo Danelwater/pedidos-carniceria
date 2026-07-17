@@ -6,6 +6,28 @@
 {% if request.args.get('err') == 'pass' %}<p class="error">La contraseña actual no es correcta.</p>{% endif %}
 {% if request.args.get('err') == 'corta' %}<p class="error">La nueva contraseña es demasiado corta.</p>{% endif %}
 
+<!-- Datos de la tienda -->
+<div class="section-head sub"><h2>🏪 Datos de la carnicería</h2></div>
+<form method="post" action="{{ url_for('editar_tienda') }}" class="oferta-form">
+    <label>Nombre
+        <input type="text" name="nombre" required value="{{ tienda.nombre }}">
+    </label>
+    <label>Dirección
+        <input type="text" name="direccion" required value="{{ tienda.direccion }}">
+    </label>
+    <button type="submit" class="btn-enviar">Guardar datos</button>
+</form>
+<form method="post" action="{{ url_for('subir_portada') }}" enctype="multipart/form-data" class="foto-form" style="margin-top:10px;">
+    {% if tiene_portada %}
+        <img src="{{ url_for('portada', tid=tienda.id) }}?v={{ range(1,99999)|random }}"
+             alt="Portada" style="width:100%;max-height:180px;object-fit:cover;border-radius:12px;margin-bottom:8px;">
+    {% endif %}
+    <label class="btn-guardar" style="cursor:pointer;display:block;text-align:center;">
+        {{ '🖼️ Cambiar foto de portada' if tiene_portada else '🖼️ Añadir foto de portada' }}
+        <input type="file" name="portada" accept="image/*" style="display:none;" onchange="this.form.submit()">
+    </label>
+</form>
+
 <!-- Tiempo estimado de preparación -->
 <div class="section-head sub"><h2>⏱️ Tiempo de preparación</h2></div>
 <p class="ayuda">Cuánto tardas de media en tener un pedido listo. Se le muestra al cliente.</p>

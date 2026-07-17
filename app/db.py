@@ -215,8 +215,24 @@ def _migraciones(conn):
                PRIMARY KEY (tienda_id, chat_id)
            )"""
     )
+    # Foto de portada de la carnicería (base64, como las de producto).
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS tienda_portada (
+               tienda_id  INTEGER PRIMARY KEY REFERENCES tiendas(id),
+               datos      TEXT NOT NULL,
+               mime       TEXT NOT NULL,
+               created_at TEXT NOT NULL
+           )"""
+    )
+    # Compradores premium (tipo Glovo): ofertas y prioridad de stock. Simulado.
+    if not _columna_existe(conn, "compradores", "premium"):
+        conn.execute("ALTER TABLE compradores ADD COLUMN premium INTEGER NOT NULL DEFAULT 0")
+    # % de descuento extra para clientes premium, por tienda (0 = sin descuento).
+    if not _columna_existe(conn, "tiendas", "premium_desc"):
+        conn.execute("ALTER TABLE tiendas ADD COLUMN premium_desc REAL NOT NULL DEFAULT 0")
     # Reservas de carrito (para mostrar "X kg en tu carrito" / "en carrito de
     # otros"). Caducan solas para no bloquear el stock si el cliente no confirma.
+    # 'firme'=1 son reservas de premium que SÍ bloquean el stock a los demás.
     conn.execute(
         """CREATE TABLE IF NOT EXISTS reservas (
                tienda_id   INTEGER NOT NULL REFERENCES tiendas(id),
@@ -224,9 +240,13 @@ def _migraciones(conn):
                producto_id INTEGER NOT NULL REFERENCES productos(id),
                cantidad_kg REAL    NOT NULL,
                expira_en   TEXT    NOT NULL,
+               firme       INTEGER NOT NULL DEFAULT 0,
                PRIMARY KEY (tienda_id, web_id, producto_id)
            )"""
     )
+    # Para BD ya creadas antes de existir 'firme'.
+    if not _columna_existe(conn, "reservas", "firme"):
+        conn.execute("ALTER TABLE reservas ADD COLUMN firme INTEGER NOT NULL DEFAULT 0")
     # Fase C: pedidos recurrentes indefinidos ("cada semana lo mismo, para siempre").
     conn.execute(
         """CREATE TABLE IF NOT EXISTS recurrentes (
@@ -566,6 +586,58 @@ def get_tienda(tienda_id):
     return dict(row) if row else None
 
 
+def actualizar_tienda(tienda_id, nombre, direccion):
+    """Actualiza el nombre y la dirección de una carnicería."""
+    nombre = (nombre or "").strip()
+    direccion = (direccion or "").strip()
+    if not nombre or not direccion:
+        return
+    conn = _connect()
+    try:
+        conn.execute(
+            "UPDATE tiendas SET nombre = ?, direccion = ? WHERE id = ?",
+            (nombre, direccion, tienda_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def set_portada(tienda_id, datos_b64, mime):
+    conn = _connect()
+    try:
+        conn.execute(
+            """INSERT INTO tienda_portada (tienda_id, datos, mime, created_at)
+               VALUES (?, ?, ?, ?)
+               ON CONFLICT(tienda_id) DO UPDATE SET
+                   datos = excluded.datos, mime = excluded.mime, created_at = excluded.created_at""",
+            (tienda_id, datos_b64, mime, _now()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_portada(tienda_id):
+    conn = _connect()
+    try:
+        row = conn.execute(
+            "SELECT datos, mime FROM tienda_portada WHERE tienda_id = ?", (tienda_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+    return dict(row) if row else None
+
+
+def tiendas_con_portada():
+    conn = _connect()
+    try:
+        rows = conn.execute("SELECT tienda_id FROM tienda_portada").fetchall()
+    finally:
+        conn.close()
+    return {r["tienda_id"] for r in rows}
+
+
 def cambiar_password_tienda(tienda_id, nueva_password):
     """Cambia la contraseña de una tienda (el propio carnicero ya identificado)."""
     conn = _connect()
@@ -621,7 +693,7 @@ def borrar_tienda(tienda_id):
         )
         for tabla in ("pedidos", "productos", "ofertas", "resenas", "seguidores",
                       "avisos", "recurrentes", "exentos_pago", "fidelidad",
-                      "revertir_precios", "reservas"):
+                      "revertir_precios", "reservas", "tienda_portada"):
             conn.execute("DELETE FROM %s WHERE tienda_id = ?" % tabla, (tienda_id,))
         # Libera la licencia (queda disponible otra vez).
         conn.execute(

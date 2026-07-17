@@ -146,6 +146,19 @@ def comprador():
     return render_template(
         "comprador.html",
         tiendas=db.get_tiendas_activas(),
+        portadas=db.tiendas_con_portada(),
+        comprador=db.get_comprador(session["comprador_id"]),
+    )
+
+
+@app.route("/comprador/buscar")
+@comprador_requerido
+def buscar():
+    """Busca un producto en todas las carnicerías, del más barato al más caro."""
+    q = (request.args.get("q") or "").strip()
+    resultados = db.buscar_producto_en_tiendas(q) if q else []
+    return render_template(
+        "buscar.html", q=q, resultados=resultados,
         comprador=db.get_comprador(session["comprador_id"]),
     )
 
@@ -165,10 +178,19 @@ def tienda_publica(tid):
     if mismo:
         for l in car["lineas"]:
             reservado[l["producto_id"]] = reservado.get(l["producto_id"], 0) + l["cantidad"]
+    # Agrupa los productos por categoría (los sin categoría van a "Otros").
+    prods = db.get_productos(tid, solo_con_stock=True)
+    grupos_d = {}
+    for p in prods:
+        grupos_d.setdefault(p["categoria"] or "Otros", []).append(p)
+    grupos = sorted(grupos_d.items(), key=lambda kv: (kv[0] == "Otros", kv[0].lower()))
+    mostrar_cats = len(grupos) > 1 or (grupos and grupos[0][0] != "Otros")
     return render_template(
         "tienda_publica.html",
         tienda=t,
-        productos=db.get_productos(tid, solo_con_stock=True),
+        productos=prods,
+        grupos=grupos,
+        mostrar_cats=mostrar_cats,
         reservado=reservado,
         otros=db.reservas_de_otros(tid, _web_id()),
         con_foto=db.ids_con_foto(tid),
@@ -178,6 +200,9 @@ def tienda_publica(tid):
         avisos=db.get_avisos(tid, 5),
         en_horario=db.esta_en_horario(t),
         fidelidad=db.get_fidelidad(tid, _web_id()),
+        tiene_portada=db.get_portada(tid) is not None,
+        horario=db.get_horario(t),
+        dia_hoy=db._ahora_local().weekday(),
         n_carrito=n_carrito,
     )
 
@@ -585,6 +610,54 @@ def foto(pid):
                     headers={"Cache-Control": "public, max-age=86400"})
 
 
+def _imagen_a_base64(archivo, max_px=800):
+    """Convierte una imagen subida en (datos_base64, 'image/jpeg') redimensionada,
+    o None si no es válida."""
+    if not archivo or not archivo.filename:
+        return None
+    try:
+        import base64
+        import io
+        from PIL import Image
+        img = Image.open(archivo.stream).convert("RGB")
+        img.thumbnail((max_px, max_px))
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=80)
+        return base64.b64encode(buf.getvalue()).decode("ascii"), "image/jpeg"
+    except Exception:  # noqa: BLE001
+        return None
+
+
+@app.route("/portada/<int:tid>")
+def portada(tid):
+    import base64
+    from flask import Response
+    f = db.get_portada(tid)
+    if not f:
+        return redirect(url_for("static", filename="icon-192-v2.png"))
+    return Response(base64.b64decode(f["datos"]), mimetype=f["mime"],
+                    headers={"Cache-Control": "public, max-age=3600"})
+
+
+@app.route("/ajustes/tienda", methods=["POST"])
+@login_requerido
+def editar_tienda():
+    db.actualizar_tienda(
+        session["tienda_id"],
+        request.form.get("nombre"), request.form.get("direccion"),
+    )
+    return redirect(url_for("ajustes", ok=1))
+
+
+@app.route("/ajustes/portada", methods=["POST"])
+@login_requerido
+def subir_portada():
+    res = _imagen_a_base64(request.files.get("portada"), max_px=1000)
+    if res:
+        db.set_portada(session["tienda_id"], res[0], res[1])
+    return redirect(url_for("ajustes", ok=1))
+
+
 @app.route("/producto/nuevo", methods=["POST"])
 @login_requerido
 def nuevo_producto():
@@ -642,6 +715,7 @@ def ajustes():
         avisos=db.get_avisos(tid, 10),
         resenas=db.get_resenas(tid, 20),
         recurrentes=recurrentes,
+        tiene_portada=db.get_portada(tid) is not None,
         guardado=request.args.get("ok") is not None,
         tab="ajustes",
     )

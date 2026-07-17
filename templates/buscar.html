@@ -1,0 +1,41 @@
+{% extends "base_cliente.html" %}
+{% set tab = 'tiendas' %}
+{% block content %}
+
+<div class="section-head"><h1>🔎 ¿Dónde está más barato?</h1></div>
+
+<form method="get" action="{{ url_for('buscar') }}" class="campo">
+    <div class="campo-fila">
+        <input type="text" name="q" value="{{ q }}" placeholder="Ej.: solomillo, pollo, chuletas..."
+               style="flex:1;border:1px solid var(--borde);border-radius:12px;padding:14px;font-size:1.05rem;">
+        <button type="submit" class="btn-enviar" style="padding:0 18px;min-height:48px;">Buscar</button>
+    </div>
+</form>
+
+{% if q %}
+    {% if resultados %}
+        <p class="ayuda">{{ resultados|length }} resultado(s) para «{{ q }}», del más barato al más caro:</p>
+        <ul class="cards">
+        {% for r in resultados %}
+            <li class="card">
+                <a href="{{ url_for('tienda_publica', tid=r.tienda_id) }}" class="card-link">
+                    <div class="card-body">
+                        <div class="cliente">{{ r.nombre }}
+                            {% if loop.first %}<span class="pill tuyo">💰 el más barato</span>{% endif %}
+                        </div>
+                        <div class="meta">{{ r.tienda }}{% if r.media %} · ⭐ {{ r.media }}{% endif %}
+                            · quedan {{ '%g'|format(r.stock_kg) }} kg</div>
+                    </div>
+                    <span class="estado on">{{ '%.2f'|format(r.precio_kg) }} €/kg</span>
+                </a>
+            </li>
+        {% endfor %}
+        </ul>
+    {% else %}
+        <p class="empty">No hay ninguna carnicería con «{{ q }}» disponible ahora mismo.</p>
+    {% endif %}
+{% else %}
+    <p class="ayuda">Escribe un producto y te digo en qué carnicería está más barato.</p>
+{% endif %}
+
+{% endblock %}

@@ -4,11 +4,16 @@
 
 <div class="section-head"><h1>Elige carnicería</h1></div>
 
+<a href="{{ url_for('buscar') }}" class="buscar-boton">🔎 ¿Dónde está más barato un producto?</a>
+
 {% if tiendas %}
     <ul class="cards">
     {% for t in tiendas %}
         <li class="card">
             <a href="{{ url_for('tienda_publica', tid=t.id) }}" class="card-link">
+                {% if t.id in portadas %}
+                    <img src="{{ url_for('portada', tid=t.id) }}" alt="{{ t.nombre }}" class="tienda-portada-mini">
+                {% endif %}
                 <div class="card-body">
                     <div class="cliente">{{ t.nombre }}
                         {% if not t.abierta %}<span class="cerrada-badge">🔴 Cerrada</span>{% endif %}

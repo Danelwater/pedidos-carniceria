@@ -3,10 +3,22 @@
 {% set cabecera = tienda.nombre %}
 {% block content %}
 
+{% if tiene_portada %}
+    <img src="{{ url_for('portada', tid=tienda.id) }}" alt="{{ tienda.nombre }}" class="tienda-portada">
+{% endif %}
+
 <div class="section-head">
     <h1>{{ tienda.nombre }}</h1>
 </div>
-<p class="ayuda">📍 {{ tienda.direccion }}</p>
+<p class="ayuda">📍 <a href="https://www.google.com/maps/search/?api=1&query={{ tienda.direccion | urlencode }}"
+       target="_blank" rel="noopener" style="color:var(--rojo);">{{ tienda.direccion }}</a></p>
+
+{% if horario %}
+    {% set hoy = horario.get(dia_hoy|string) %}
+    <p class="ayuda">🕐 Hoy:
+        {% if hoy %}{% for f in hoy %}{{ f[0] }}–{{ f[1] }}{% if not loop.last %} y {% endif %}{% endfor %}{% else %}cerrado{% endif %}
+    </p>
+{% endif %}
 
 {% if not tienda.abierta or not en_horario %}
     <p class="error">🔴 Cerrada ahora mismo. Puedes hacer tu pedido igualmente y elegir
@@ -41,37 +53,40 @@
 {% endif %}
 
 {% if productos %}
-    <ul class="cards">
-    {% for p in productos %}
-        <li class="prod">
-            <div class="prod-cabecera">
-                {% if p.id in con_foto %}
-                    <img class="prod-foto-mini" src="{{ url_for('foto', pid=p.id) }}" alt="{{ p.nombre }}">
-                {% endif %}
-                <span class="prod-nombre">{{ p.nombre }}</span>
-                <span class="estado on">{{ '%.2f'|format(p.precio_kg) }} €/kg</span>
-            </div>
-            {% set mio = reservado.get(p.id, 0) %}
-            {% set ajeno = otros.get(p.id, 0) %}
-            {% set queda = p.stock_kg - mio %}
-            <form method="post" action="{{ url_for('agregar_carrito', tid=tienda.id) }}" class="campo">
-                <div class="campo-fila">
-                    <input type="text" inputmode="decimal" name="cantidad" placeholder="kg (ej. 0,5)"
-                           {{ 'disabled' if queda <= 0 }}>
-                    <input type="hidden" name="producto_id" value="{{ p.id }}">
-                    <button type="submit" class="btn-enviar" style="padding:0 16px; min-height:48px;"
-                            {{ 'disabled' if queda <= 0 }}>
-                        Añadir
-                    </button>
+    {% for cat, items in grupos %}
+        {% if mostrar_cats %}<div class="section-head sub"><h2>{{ cat }}</h2></div>{% endif %}
+        <ul class="cards">
+        {% for p in items %}
+            <li class="prod">
+                <div class="prod-cabecera">
+                    {% if p.id in con_foto %}
+                        <img class="prod-foto-mini" src="{{ url_for('foto', pid=p.id) }}" alt="{{ p.nombre }}">
+                    {% endif %}
+                    <span class="prod-nombre">{{ p.nombre }}</span>
+                    <span class="estado on">{{ '%.2f'|format(p.precio_kg) }} €/kg</span>
                 </div>
-                <div class="meta">Quedan {{ '%g'|format(queda) }} kg
-                    {% if mio %}<span class="pill tuyo">🛒 {{ '%g'|format(mio) }} kg en tu carrito</span>{% endif %}
-                    {% if ajeno %}<span class="pill ajeno">👥 {{ '%g'|format(ajeno) }} kg en carrito de otros</span>{% endif %}
-                </div>
-            </form>
-        </li>
+                {% set mio = reservado.get(p.id, 0) %}
+                {% set ajeno = otros.get(p.id, 0) %}
+                {% set queda = p.stock_kg - mio %}
+                <form method="post" action="{{ url_for('agregar_carrito', tid=tienda.id) }}" class="campo">
+                    <div class="campo-fila">
+                        <input type="text" inputmode="decimal" name="cantidad" placeholder="kg (ej. 0,5)"
+                               {{ 'disabled' if queda <= 0 }}>
+                        <input type="hidden" name="producto_id" value="{{ p.id }}">
+                        <button type="submit" class="btn-enviar" style="padding:0 16px; min-height:48px;"
+                                {{ 'disabled' if queda <= 0 }}>
+                            Añadir
+                        </button>
+                    </div>
+                    <div class="meta">Quedan {{ '%g'|format(queda) }} kg
+                        {% if mio %}<span class="pill tuyo">🛒 {{ '%g'|format(mio) }} kg en tu carrito</span>{% endif %}
+                        {% if ajeno %}<span class="pill ajeno">👥 {{ '%g'|format(ajeno) }} kg en carrito de otros</span>{% endif %}
+                    </div>
+                </form>
+            </li>
+        {% endfor %}
+        </ul>
     {% endfor %}
-    </ul>
 {% else %}
     <p class="empty">Esta carnicería no tiene productos disponibles ahora mismo.</p>
 {% endif %}

@@ -558,3 +558,33 @@ main { max-width: 680px; margin: 0 auto; padding: 16px; }
 }
 .pill.tuyo  { background: #eaf5ea; color: #1a7f37; }
 .pill.ajeno { background: #fdeceb; color: var(--rojo); }
+
+/* ------------------------------------------------ portada de tienda (mini) */
+.tienda-portada-mini {
+    width: 64px;
+    height: 64px;
+    object-fit: cover;
+    border-radius: 12px;
+    flex-shrink: 0;
+}
+.tienda-portada {
+    width: 100%;
+    max-height: 200px;
+    object-fit: cover;
+    border-radius: 14px;
+    margin-bottom: 12px;
+}
+
+/* ------------------------------------------------------- botón de búsqueda */
+.buscar-boton {
+    display: block;
+    text-align: center;
+    background: #fff;
+    border: 1px solid var(--borde);
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 12px;
+    font-weight: 700;
+    color: var(--rojo);
+    text-decoration: none;
+}
