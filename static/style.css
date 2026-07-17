@@ -545,3 +545,16 @@ main { max-width: 680px; margin: 0 auto; padding: 16px; }
     font-weight: 700;
     text-decoration: none;
 }
+
+/* ------------------------------------------------ pastillas de reserva de stock */
+.pill {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: .8rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.pill.tuyo  { background: #eaf5ea; color: #1a7f37; }
+.pill.ajeno { background: #fdeceb; color: var(--rojo); }

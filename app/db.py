@@ -215,6 +215,18 @@ def _migraciones(conn):
                PRIMARY KEY (tienda_id, chat_id)
            )"""
     )
+    # Reservas de carrito (para mostrar "X kg en tu carrito" / "en carrito de
+    # otros"). Caducan solas para no bloquear el stock si el cliente no confirma.
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS reservas (
+               tienda_id   INTEGER NOT NULL REFERENCES tiendas(id),
+               web_id      TEXT    NOT NULL,
+               producto_id INTEGER NOT NULL REFERENCES productos(id),
+               cantidad_kg REAL    NOT NULL,
+               expira_en   TEXT    NOT NULL,
+               PRIMARY KEY (tienda_id, web_id, producto_id)
+           )"""
+    )
     # Fase C: pedidos recurrentes indefinidos ("cada semana lo mismo, para siempre").
     conn.execute(
         """CREATE TABLE IF NOT EXISTS recurrentes (
@@ -609,7 +621,7 @@ def borrar_tienda(tienda_id):
         )
         for tabla in ("pedidos", "productos", "ofertas", "resenas", "seguidores",
                       "avisos", "recurrentes", "exentos_pago", "fidelidad",
-                      "revertir_precios"):
+                      "revertir_precios", "reservas"):
             conn.execute("DELETE FROM %s WHERE tienda_id = ?" % tabla, (tienda_id,))
         # Libera la licencia (queda disponible otra vez).
         conn.execute(
@@ -877,6 +889,65 @@ def borrar_aviso(tienda_id, aviso_id):
         conn.commit()
     finally:
         conn.close()
+
+
+# ------------------------------------------------ reservas de carrito ---
+
+def sincronizar_reservas(tienda_id, web_id, lineas, minutos=30):
+    """Refleja en la BD lo que un cliente tiene en su carrito de una tienda, para
+    que otros vean "X kg en carrito de otros". Reescribe sus reservas (suma por
+    producto) con una caducidad de 'minutos'. lineas: [{producto_id, cantidad}]."""
+    expira = (datetime.now(timezone.utc) + timedelta(minutes=minutos)).isoformat()
+    por_producto = {}
+    for l in lineas:
+        por_producto[l["producto_id"]] = por_producto.get(l["producto_id"], 0) + l["cantidad"]
+    conn = _connect()
+    try:
+        conn.execute(
+            "DELETE FROM reservas WHERE tienda_id = ? AND web_id = ?",
+            (tienda_id, str(web_id)),
+        )
+        for pid, kg in por_producto.items():
+            conn.execute(
+                """INSERT INTO reservas (tienda_id, web_id, producto_id, cantidad_kg, expira_en)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (tienda_id, str(web_id), pid, kg, expira),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def limpiar_reservas(tienda_id, web_id):
+    """Borra las reservas de un cliente en una tienda (al confirmar o vaciar)."""
+    conn = _connect()
+    try:
+        conn.execute(
+            "DELETE FROM reservas WHERE tienda_id = ? AND web_id = ?",
+            (tienda_id, str(web_id)),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def reservas_de_otros(tienda_id, web_id):
+    """kg reservados en carritos de OTROS clientes (no caducados), por producto.
+    Devuelve {producto_id: kg}. De paso limpia las reservas ya caducadas."""
+    ahora = _now()
+    conn = _connect()
+    try:
+        conn.execute("DELETE FROM reservas WHERE expira_en < ?", (ahora,))
+        rows = conn.execute(
+            """SELECT producto_id, SUM(cantidad_kg) kg FROM reservas
+               WHERE tienda_id = ? AND web_id != ? AND expira_en >= ?
+               GROUP BY producto_id""",
+            (tienda_id, str(web_id), ahora),
+        ).fetchall()
+        conn.commit()
+    finally:
+        conn.close()
+    return {r["producto_id"]: r["kg"] for r in rows}
 
 
 # --------------------------------------------------------------- fidelidad ---

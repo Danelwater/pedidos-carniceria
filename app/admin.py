@@ -170,6 +170,7 @@ def tienda_publica(tid):
         tienda=t,
         productos=db.get_productos(tid, solo_con_stock=True),
         reservado=reservado,
+        otros=db.reservas_de_otros(tid, _web_id()),
         con_foto=db.ids_con_foto(tid),
         oferta=db.ultima_oferta(tid),
         resenas=db.get_resenas(tid, 8),
@@ -207,6 +208,7 @@ def repetir_pedido(pedido_id):
             "precio": prod["precio_kg"], "cantidad": p["cantidad_kg"],
         })
         session["carrito"] = car
+        db.sincronizar_reservas(car["tienda_id"], _web_id(), car["lineas"])
     return redirect(url_for("carrito"))
 
 
@@ -227,6 +229,7 @@ def agregar_carrito(tid):
                 "precio": prod["precio_kg"], "cantidad": cant,
             })
             session["carrito"] = car
+            db.sincronizar_reservas(tid, _web_id(), car["lineas"])
     return redirect(url_for("tienda_publica", tid=tid))
 
 
@@ -251,8 +254,14 @@ def carrito():
 def quitar_carrito(idx):
     car = _carrito()
     if 0 <= idx < len(car.get("lineas", [])):
+        tid = car.get("tienda_id")
         car["lineas"].pop(idx)
         session["carrito"] = car
+        if tid:
+            if car["lineas"]:
+                db.sincronizar_reservas(tid, _web_id(), car["lineas"])
+            else:
+                db.limpiar_reservas(tid, _web_id())
     return redirect(url_for("carrito"))
 
 
@@ -285,6 +294,7 @@ def confirmar_web():
         )
         if ok:
             registrados += 1
+    db.limpiar_reservas(tid, wid)
     session["carrito"] = {"tienda_id": None, "lineas": []}
     return redirect(url_for("mis_pedidos", ok=registrados))
 
