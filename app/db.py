@@ -554,6 +554,74 @@ def get_tienda(tienda_id):
     return dict(row) if row else None
 
 
+def cambiar_password_tienda(tienda_id, nueva_password):
+    """Cambia la contraseña de una tienda (el propio carnicero ya identificado)."""
+    conn = _connect()
+    try:
+        conn.execute(
+            "UPDATE tiendas SET password_hash = ? WHERE id = ?",
+            (_hash(nueva_password), tienda_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def recuperar_password_tienda(email, licencia, nueva_password):
+    """Restablece la contraseña de una carnicería demostrando la identidad con el
+    CÓDIGO DE LICENCIA con el que se dio de alta (no hace falta enviar emails).
+    Devuelve (True, None) o (False, motivo)."""
+    email = (email or "").strip().lower()
+    licencia = (licencia or "").strip()
+    if len(nueva_password or "") < 4:
+        return (False, "La contraseña debe tener al menos 4 caracteres.")
+    conn = _connect()
+    try:
+        t = conn.execute("SELECT id FROM tiendas WHERE LOWER(email) = ?", (email,)).fetchone()
+        if not t:
+            return (False, "No hay ninguna carnicería con ese email.")
+        lic = conn.execute(
+            "SELECT tienda_id FROM licencias WHERE codigo = ?", (licencia,)
+        ).fetchone()
+        if not lic or lic["tienda_id"] != t["id"]:
+            return (False, "El código de licencia no corresponde a esa carnicería.")
+        conn.execute(
+            "UPDATE tiendas SET password_hash = ? WHERE id = ?",
+            (_hash(nueva_password), t["id"]),
+        )
+        conn.commit()
+        return (True, None)
+    finally:
+        conn.close()
+
+
+def borrar_tienda(tienda_id):
+    """Elimina por completo una carnicería y todos sus datos (pedidos, productos,
+    fotos, ofertas, reseñas, avisos, recurrentes, fidelidad...). Irreversible.
+    Libera la licencia con la que se dio de alta para poder reutilizarla."""
+    conn = _connect()
+    try:
+        # Fotos de sus productos (referencian producto_id).
+        conn.execute(
+            "DELETE FROM producto_fotos WHERE producto_id IN "
+            "(SELECT id FROM productos WHERE tienda_id = ?)",
+            (tienda_id,),
+        )
+        for tabla in ("pedidos", "productos", "ofertas", "resenas", "seguidores",
+                      "avisos", "recurrentes", "exentos_pago", "fidelidad",
+                      "revertir_precios"):
+            conn.execute("DELETE FROM %s WHERE tienda_id = ?" % tabla, (tienda_id,))
+        # Libera la licencia (queda disponible otra vez).
+        conn.execute(
+            "UPDATE licencias SET usada = 0, tienda_id = NULL WHERE tienda_id = ?",
+            (tienda_id,),
+        )
+        conn.execute("DELETE FROM tiendas WHERE id = ?", (tienda_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
 # ------------------------------------------------ compradores (cuentas web) ---
 
 def crear_comprador(nombre, email, password):
@@ -597,30 +665,49 @@ def get_comprador(comprador_id):
 
 # ------------------------------------------------ estadísticas del dueño ---
 
+def _owner_email():
+    """Email del dueño de la plataforma (en minúsculas) o None. Su 'tienda' es
+    solo la llave para entrar al panel del dueño: NO es una carnicería real, así
+    que se oculta de los listados públicos y de las estadísticas."""
+    email = (config.OWNER_EMAIL or "").strip().lower()
+    return email or None
+
+
 def estadisticas_dueno():
-    """Métricas globales de la plataforma (para el panel del dueño)."""
+    """Métricas globales de la plataforma (para el panel del dueño). No cuenta la
+    cuenta-administrador del dueño como si fuera una carnicería."""
+    owner = _owner_email()
+    # Cláusula para excluir la tienda del dueño (si hay email configurado).
+    excl = " AND LOWER(email) != ?" if owner else ""
+    p = (owner,) if owner else ()
     conn = _connect()
     try:
-        def n(sql, p=()):
-            return conn.execute(sql, p).fetchone()["c"]
+        def n(sql, params=()):
+            return conn.execute(sql, params).fetchone()["c"]
         return {
-            "tiendas": n("SELECT COUNT(*) c FROM tiendas WHERE activa = 1"),
+            "tiendas": n("SELECT COUNT(*) c FROM tiendas WHERE activa = 1" + excl, p),
             "compradores": n("SELECT COUNT(*) c FROM compradores"),
             "pedidos": n("SELECT COUNT(*) c FROM pedidos"),
             "licencias_usadas": n("SELECT COUNT(*) c FROM licencias WHERE usada = 1"),
             "licencias_libres": n("SELECT COUNT(*) c FROM licencias WHERE usada = 0"),
-            "de_pago": n("SELECT COUNT(*) c FROM tiendas WHERE activa = 1 AND mensualidad_gratis = 0"),
-            "gratis": n("SELECT COUNT(*) c FROM tiendas WHERE activa = 1 AND mensualidad_gratis = 1"),
+            "de_pago": n("SELECT COUNT(*) c FROM tiendas WHERE activa = 1 AND mensualidad_gratis = 0" + excl, p),
+            "gratis": n("SELECT COUNT(*) c FROM tiendas WHERE activa = 1 AND mensualidad_gratis = 1" + excl, p),
         }
     finally:
         conn.close()
 
 
 def get_tiendas_todas():
+    """Lista de carnicerías para el panel del dueño (excluye su cuenta-administrador)."""
+    owner = _owner_email()
+    excl = " WHERE LOWER(email) != ?" if owner else ""
+    p = (owner,) if owner else ()
     conn = _connect()
     try:
         rows = conn.execute(
-            "SELECT id, nombre, email, activa, mensualidad_gratis, created_at FROM tiendas ORDER BY id DESC"
+            "SELECT id, nombre, email, activa, mensualidad_gratis, created_at "
+            "FROM tiendas" + excl + " ORDER BY id DESC",
+            p,
         ).fetchall()
     finally:
         conn.close()
@@ -629,15 +716,19 @@ def get_tiendas_todas():
 
 def get_tiendas_activas():
     """Tiendas activas con su valoración media, ordenadas de mejor valorada a
-    peor (las sin valoración al final)."""
+    peor (las sin valoración al final). Oculta la cuenta-administrador del dueño."""
+    owner = _owner_email()
+    excl = " AND LOWER(t.email) != ?" if owner else ""
+    p = (owner,) if owner else ()
     conn = _connect()
     try:
         rows = conn.execute(
             """SELECT t.*,
                       (SELECT ROUND(AVG(estrellas),1) FROM resenas r WHERE r.tienda_id=t.id) AS media,
                       (SELECT COUNT(*) FROM resenas r WHERE r.tienda_id=t.id) AS n_resenas
-               FROM tiendas t WHERE t.activa = 1
-               ORDER BY media DESC NULLS LAST, t.nombre"""
+               FROM tiendas t WHERE t.activa = 1""" + excl + """
+               ORDER BY media DESC NULLS LAST, t.nombre""",
+            p,
         ).fetchall()
     finally:
         conn.close()

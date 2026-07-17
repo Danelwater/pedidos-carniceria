@@ -3,6 +3,8 @@
 
 <div class="section-head"><h1>Ajustes</h1></div>
 {% if guardado %}<p class="banner">✅ Guardado.</p>{% endif %}
+{% if request.args.get('err') == 'pass' %}<p class="error">La contraseña actual no es correcta.</p>{% endif %}
+{% if request.args.get('err') == 'corta' %}<p class="error">La nueva contraseña es demasiado corta.</p>{% endif %}
 
 <!-- Tiempo estimado de preparación -->
 <div class="section-head sub"><h2>⏱️ Tiempo de preparación</h2></div>
@@ -141,5 +143,27 @@ es obligatorio, salvo que eximas a un cliente de confianza (entonces pagará en 
 {% else %}
     <p class="ayuda">Aún no tienes opiniones con comentario.</p>
 {% endif %}
+
+<!-- Cuenta: cambiar contraseña -->
+<div class="section-head sub"><h2>🔑 Cambiar contraseña</h2></div>
+<form method="post" action="{{ url_for('cambiar_password') }}" class="oferta-form">
+    <label>Contraseña actual
+        <input type="password" name="actual" required>
+    </label>
+    <label>Nueva contraseña
+        <input type="password" name="nueva" required minlength="4">
+    </label>
+    <button type="submit" class="btn-enviar">Guardar contraseña</button>
+</form>
+
+<!-- Zona peligrosa: borrar carnicería -->
+<div class="section-head sub"><h2>⚠️ Zona peligrosa</h2></div>
+<p class="ayuda">Eliminar tu carnicería borra todos tus datos para siempre. Hay que
+confirmarlo escribiendo el nombre y aceptando dos avisos, para que no pase sin querer.</p>
+<a href="{{ url_for('borrar_tienda') }}" class="btn-toggle desactivar"
+   style="display:block;text-align:center;text-decoration:none;"
+   onclick="return confirm('¿Quieres ir a la pantalla para eliminar tu carnicería?');">
+    🗑️ Eliminar mi carnicería
+</a>
 
 {% endblock %}

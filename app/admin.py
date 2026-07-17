@@ -158,11 +158,18 @@ def tienda_publica(tid):
     if not t or not t["activa"]:
         return redirect(url_for("comprador"))
     car = _carrito()
-    n_carrito = sum(l["cantidad"] for l in car["lineas"]) if car.get("tienda_id") == tid else 0
+    mismo = car.get("tienda_id") == tid
+    n_carrito = sum(l["cantidad"] for l in car["lineas"]) if mismo else 0
+    # kg ya reservados en el carrito por producto, para restarlos del stock visible.
+    reservado = {}
+    if mismo:
+        for l in car["lineas"]:
+            reservado[l["producto_id"]] = reservado.get(l["producto_id"], 0) + l["cantidad"]
     return render_template(
         "tienda_publica.html",
         tienda=t,
         productos=db.get_productos(tid, solo_con_stock=True),
+        reservado=reservado,
         con_foto=db.ids_con_foto(tid),
         oferta=db.ultima_oferta(tid),
         resenas=db.get_resenas(tid, 8),
@@ -376,6 +383,21 @@ def login():
             return redirect(url_for("panel"))
         return render_template("login.html", error="Email o contraseña incorrectos.")
     return render_template("login.html")
+
+
+@app.route("/recuperar", methods=["GET", "POST"])
+def recuperar():
+    """Recuperar la contraseña de una carnicería con su código de licencia."""
+    db.init_db()
+    if request.method == "POST":
+        f = request.form
+        ok, motivo = db.recuperar_password_tienda(
+            f.get("email"), f.get("licencia"), f.get("password") or "",
+        )
+        if ok:
+            return render_template("recuperar.html", ok=True)
+        return render_template("recuperar.html", error=motivo, datos=f)
+    return render_template("recuperar.html")
 
 
 @app.route("/logout")
@@ -684,6 +706,39 @@ def cambiar_exento():
     if chat_id:
         db.set_exento_pago(session["tienda_id"], chat_id, exento)
     return redirect(url_for("ajustes"))
+
+
+@app.route("/ajustes/password", methods=["POST"])
+@login_requerido
+def cambiar_password():
+    """Cambia la contraseña estando ya dentro (pide la actual por seguridad)."""
+    tienda = _tienda_actual()
+    actual = request.form.get("actual") or ""
+    nueva = request.form.get("nueva") or ""
+    if not db.login_tienda(tienda["email"], actual):
+        return redirect(url_for("ajustes", err="pass"))
+    if len(nueva) < 4:
+        return redirect(url_for("ajustes", err="corta"))
+    db.cambiar_password_tienda(session["tienda_id"], nueva)
+    return redirect(url_for("ajustes", ok=1))
+
+
+@app.route("/ajustes/borrar", methods=["GET", "POST"])
+@login_requerido
+def borrar_tienda():
+    """Elimina la carnicería. Doble verificación: hay que escribir el nombre
+    exacto y confirmar dos veces (aquí y con el aviso del navegador)."""
+    tienda = _tienda_actual()
+    if request.method == "POST":
+        confirmado = request.form.get("confirmar") == "1"
+        nombre_escrito = (request.form.get("nombre") or "").strip()
+        if confirmado and nombre_escrito == tienda["nombre"]:
+            db.borrar_tienda(session["tienda_id"])
+            session.clear()
+            return redirect(url_for("inicio"))
+        return render_template("borrar_tienda.html", tienda=tienda,
+                               error="El nombre no coincide o falta confirmar.")
+    return render_template("borrar_tienda.html", tienda=tienda)
 
 
 # ------------------------------------------------------------- 3) Ofertas ---

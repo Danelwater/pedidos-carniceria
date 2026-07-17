@@ -536,3 +536,12 @@ main { max-width: 680px; margin: 0 auto; padding: 16px; }
     font-weight: 600;
     cursor: pointer;
 }
+
+/* ------------------------------------------------------- enlace de volver */
+.volver {
+    display: inline-block;
+    margin-bottom: 8px;
+    color: var(--rojo);
+    font-weight: 700;
+    text-decoration: none;
+}

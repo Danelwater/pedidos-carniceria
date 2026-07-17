@@ -51,15 +51,23 @@
                 <span class="prod-nombre">{{ p.nombre }}</span>
                 <span class="estado on">{{ '%.2f'|format(p.precio_kg) }} €/kg</span>
             </div>
+            {% set queda = p.stock_kg - (reservado.get(p.id, 0)) %}
             <form method="post" action="{{ url_for('agregar_carrito', tid=tienda.id) }}" class="campo">
                 <div class="campo-fila">
-                    <input type="text" inputmode="decimal" name="cantidad" placeholder="kg (ej. 0,5)">
+                    <input type="text" inputmode="decimal" name="cantidad" placeholder="kg (ej. 0,5)"
+                           {{ 'disabled' if queda <= 0 }}>
                     <input type="hidden" name="producto_id" value="{{ p.id }}">
-                    <button type="submit" class="btn-enviar" style="padding:0 16px; min-height:48px;">
+                    <button type="submit" class="btn-enviar" style="padding:0 16px; min-height:48px;"
+                            {{ 'disabled' if queda <= 0 }}>
                         Añadir
                     </button>
                 </div>
-                <div class="meta">Quedan {{ '%g'|format(p.stock_kg) }} kg</div>
+                {% if reservado.get(p.id) %}
+                    <div class="meta">Quedan {{ '%g'|format(queda) }} kg
+                        <span style="color:var(--gris);">({{ '%g'|format(reservado.get(p.id)) }} kg en tu carrito)</span></div>
+                {% else %}
+                    <div class="meta">Quedan {{ '%g'|format(p.stock_kg) }} kg</div>
+                {% endif %}
             </form>
         </li>
     {% endfor %}

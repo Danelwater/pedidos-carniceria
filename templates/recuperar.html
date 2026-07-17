@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <title>Recuperar contraseña · Carnicería</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    {% include "_pwa.html" %}
+</head>
+<body>
+    <header class="topbar"><span class="logo">🥩 Carnicerías</span></header>
+    <main class="auth">
+        <h1>Recuperar contraseña</h1>
+        <p class="ayuda">Para cambiar tu contraseña necesitas el <strong>código de licencia</strong>
+            con el que diste de alta tu carnicería (el <code>CARNI-XXXX</code>). Así confirmamos
+            que la cuenta es tuya.</p>
+        {% if error %}<p class="error">{{ error }}</p>{% endif %}
+        {% if ok %}<p class="banner">✅ Contraseña cambiada. Ya puedes entrar.</p>{% endif %}
+        <form method="post" class="auth-form">
+            <label>Email de la carnicería
+                <input type="email" name="email" required value="{{ datos.email if datos else '' }}">
+            </label>
+            <label>Código de licencia
+                <input type="text" name="licencia" required placeholder="CARNI-XXXXXX"
+                       value="{{ datos.licencia if datos else '' }}">
+            </label>
+            <label>Nueva contraseña
+                <input type="password" name="password" id="pass" required>
+            </label>
+            <label class="ver-pass">
+                <input type="checkbox"
+                       onclick="document.getElementById('pass').type = this.checked ? 'text' : 'password'">
+                Ver contraseña
+            </label>
+            <button type="submit" class="btn-enviar">Cambiar contraseña</button>
+        </form>
+        <p class="auth-alt"><a href="{{ url_for('login') }}">← Volver a entrar</a></p>
+    </main>
+</body>
+</html>

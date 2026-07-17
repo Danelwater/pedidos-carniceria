@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="section-head"><h1>⚠️ Eliminar mi carnicería</h1></div>
+
+<p class="error"><strong>Esto es irreversible.</strong> Se borrarán para siempre tu
+carnicería, tus productos, pedidos, ofertas, reseñas, avisos y suscripciones. No se
+puede deshacer.</p>
+
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<p class="ayuda">Para confirmar, escribe el nombre exacto de tu carnicería:
+    <strong>{{ tienda.nombre }}</strong></p>
+
+<form method="post" action="{{ url_for('borrar_tienda') }}" class="oferta-form"
+      onsubmit="return confirm('ÚLTIMA CONFIRMACIÓN: ¿seguro que quieres borrar «{{ tienda.nombre }}» para siempre? No hay vuelta atrás.');">
+    <input type="text" name="nombre" required autocomplete="off"
+           placeholder="Escribe: {{ tienda.nombre }}"
+           style="border:1px solid var(--borde);border-radius:12px;padding:14px;font-size:1.05rem;width:100%;box-sizing:border-box;">
+    <label class="ver-pass" style="margin-top:12px;">
+        <input type="checkbox" name="confirmar" value="1" required>
+        Entiendo que se borrará todo y no se puede recuperar.
+    </label>
+    <button type="submit" class="btn-toggle desactivar" style="margin-top:12px;">
+        🗑️ Borrar mi carnicería para siempre
+    </button>
+</form>
+
+<a href="{{ url_for('ajustes') }}" class="auth-alt" style="display:block;text-align:center;">
+    ← No, mejor no borrar
+</a>
+
+{% endblock %}

@@ -2,6 +2,10 @@
 {% set tab = 'carrito' %}
 {% block content %}
 
+{% if car %}
+    <a href="{{ url_for('tienda_publica', tid=car.tienda_id) }}" class="volver">← Volver a la carnicería</a>
+{% endif %}
+
 <div class="section-head"><h1>Tu carrito</h1></div>
 
 {% if not car %}
