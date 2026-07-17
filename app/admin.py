@@ -88,6 +88,20 @@ def _carrito():
     return session.get("carrito", {"tienda_id": None, "lineas": []})
 
 
+def _es_premium():
+    """¿El comprador logueado es premium?"""
+    c = db.get_comprador(session["comprador_id"]) if session.get("comprador_id") else None
+    return bool(c and c.get("premium"))
+
+
+def _precio_premium(precio_base, tienda, es_prem):
+    """Aplica el % de descuento premium de la tienda si el cliente es premium."""
+    pct = (tienda or {}).get("premium_desc") or 0
+    if es_prem and pct:
+        return round(precio_base * (1 - pct / 100.0), 2)
+    return round(precio_base, 2)
+
+
 def comprador_requerido(f):
     @wraps(f)
     def wrapper(*args, **kwargs):
@@ -151,6 +165,24 @@ def comprador():
     )
 
 
+@app.route("/comprador/premium", methods=["GET", "POST"])
+@comprador_requerido
+def premium():
+    """Alta/baja del servicio premium (pago simulado). Da descuentos premium en
+    las tiendas que los ofrecen y PRIORIDAD de stock cuando queda poco."""
+    cid = session["comprador_id"]
+    if request.method == "POST":
+        activar = request.form.get("accion") == "alta"
+        db.set_comprador_premium(cid, activar)
+        return redirect(url_for("premium", hecho=1))
+    return render_template(
+        "premium.html",
+        comprador=db.get_comprador(cid),
+        precio_premium=config.PREMIUM_PRECIO,
+        hecho=request.args.get("hecho"),
+    )
+
+
 @app.route("/comprador/buscar")
 @comprador_requerido
 def buscar():
@@ -193,6 +225,8 @@ def tienda_publica(tid):
         mostrar_cats=mostrar_cats,
         reservado=reservado,
         otros=db.reservas_de_otros(tid, _web_id()),
+        firme_otros=db.reservas_firmes_de_otros(tid, _web_id()),
+        es_premium=_es_premium(),
         con_foto=db.ids_con_foto(tid),
         oferta=db.ultima_oferta(tid),
         resenas=db.get_resenas(tid, 8),
@@ -225,15 +259,18 @@ def repetir_pedido(pedido_id):
         return redirect(url_for("mis_pedidos"))
     prod = db.get_producto(p["producto_id"])
     if prod and prod["stock_kg"] >= p["cantidad_kg"]:
+        premium = _es_premium()
+        tienda = db.get_tienda(p["tienda_id"])
         car = _carrito()
         if car.get("tienda_id") != p["tienda_id"]:
             car = {"tienda_id": p["tienda_id"], "lineas": []}
         car["lineas"].append({
             "producto_id": prod["id"], "nombre": prod["nombre"],
-            "precio": prod["precio_kg"], "cantidad": p["cantidad_kg"],
+            "precio": _precio_premium(prod["precio_kg"], tienda, premium),
+            "cantidad": p["cantidad_kg"],
         })
         session["carrito"] = car
-        db.sincronizar_reservas(car["tienda_id"], _web_id(), car["lineas"])
+        db.sincronizar_reservas(car["tienda_id"], _web_id(), car["lineas"], firme=1 if premium else 0)
     return redirect(url_for("carrito"))
 
 
@@ -244,17 +281,23 @@ def agregar_carrito(tid):
     cant = _numero(request.form.get("cantidad"))
     prod = db.get_producto(pid) if pid else None
     if prod and prod["tienda_id"] == tid and cant and cant > 0:
+        premium = _es_premium()
+        tienda = db.get_tienda(tid)
         car = _carrito()
         if car.get("tienda_id") != tid:
             car = {"tienda_id": tid, "lineas": []}  # un carrito por carnicería
         ya = sum(l["cantidad"] for l in car["lineas"] if l["producto_id"] == pid)
-        if cant <= prod["stock_kg"] - ya:
+        # Disponible = stock - lo mío - lo reservado EN FIRME por otros (premium).
+        firme_otros = db.reservas_firmes_de_otros(tid, _web_id()).get(pid, 0)
+        disponible = prod["stock_kg"] - ya - firme_otros
+        if cant <= disponible:
             car["lineas"].append({
                 "producto_id": pid, "nombre": prod["nombre"],
-                "precio": prod["precio_kg"], "cantidad": cant,
+                "precio": _precio_premium(prod["precio_kg"], tienda, premium),
+                "cantidad": cant,
             })
             session["carrito"] = car
-            db.sincronizar_reservas(tid, _web_id(), car["lineas"])
+            db.sincronizar_reservas(tid, _web_id(), car["lineas"], firme=1 if premium else 0)
     return redirect(url_for("tienda_publica", tid=tid))
 
 
@@ -284,7 +327,7 @@ def quitar_carrito(idx):
         session["carrito"] = car
         if tid:
             if car["lineas"]:
-                db.sincronizar_reservas(tid, _web_id(), car["lineas"])
+                db.sincronizar_reservas(tid, _web_id(), car["lineas"], firme=1 if _es_premium() else 0)
             else:
                 db.limpiar_reservas(tid, _web_id())
     return redirect(url_for("carrito"))
@@ -317,6 +360,7 @@ def confirmar_web():
             tienda_id=tid, cliente=nombre, producto_id=l["producto_id"],
             cantidad_kg=l["cantidad"], chat_id=wid,
             hora_recogida=hora, notas=notas, pago=pago, pagado=pagado,
+            precio_kg=l.get("precio"),
         )
         if ok:
             registrados += 1
@@ -850,6 +894,13 @@ def guardar_fidelidad():
     meta = _numero(request.form.get("meta"))
     premio = (request.form.get("premio") or "").strip()
     db.set_fidelidad(session["tienda_id"], int(meta or 0), premio)
+    return redirect(url_for("ajustes", ok=1))
+
+
+@app.route("/ajustes/premium", methods=["POST"])
+@login_requerido
+def guardar_premium_desc():
+    db.set_premium_desc(session["tienda_id"], _numero(request.form.get("premium_desc")) or 0)
     return redirect(url_for("ajustes", ok=1))
 
 

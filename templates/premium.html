@@ -1,0 +1,35 @@
+{% extends "base_cliente.html" %}
+{% set tab = 'tiendas' %}
+{% block content %}
+
+<div class="section-head"><h1>⭐ Premium</h1></div>
+
+{% if hecho %}
+    <p class="banner">✅ ¡Listo! Tu cuenta premium está {{ 'activada' if comprador.premium else 'cancelada' }}.</p>
+{% endif %}
+
+{% if comprador.premium %}
+    <div class="fidelidad">
+        <div class="fidelidad-sellos" style="color:#e8b100;">★ Eres PREMIUM</div>
+        <div class="meta">Disfrutas de descuentos premium y prioridad de stock.</div>
+    </div>
+    <form method="post" action="{{ url_for('premium') }}" class="oferta-form"
+          onsubmit="return confirm('¿Seguro que quieres cancelar tu premium?');">
+        <input type="hidden" name="accion" value="baja">
+        <button type="submit" class="btn-quitar" style="width:100%;">Cancelar premium</button>
+    </form>
+{% else %}
+    <p class="ayuda">Hazte <strong>premium</strong> por {{ '%g'|format(precio_premium) }} $/mes (pago simulado) y consigue:</p>
+    <ul class="ayuda">
+        <li>💰 <strong>Descuentos premium</strong> en las carnicerías que los ofrecen.</li>
+        <li>⚡ <strong>Prioridad de stock:</strong> si queda poco y varias personas lo quieren
+            a la vez, tú tienes preferencia.</li>
+    </ul>
+    <form method="post" action="{{ url_for('premium') }}" class="oferta-form">
+        <input type="hidden" name="accion" value="alta">
+        <button type="submit" class="btn-enviar">⭐ Hazte premium ({{ '%g'|format(precio_premium) }} $/mes)</button>
+    </form>
+    <p class="ayuda">El cobro está simulado hasta activar el pago online.</p>
+{% endif %}
+
+{% endblock %}

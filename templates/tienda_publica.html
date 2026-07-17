@@ -37,6 +37,10 @@
     <p class="banner">📣 {{ oferta.texto }}</p>
 {% endif %}
 
+{% if es_premium and tienda.premium_desc %}
+    <p class="banner" style="background:#fff8e1;color:#b8860b;">⭐ Premium: {{ '%g'|format(tienda.premium_desc) }}% de descuento y prioridad de stock aquí.</p>
+{% endif %}
+
 {% if fidelidad %}
     <div class="fidelidad">
         <div class="fidelidad-sellos">
@@ -63,11 +67,17 @@
                         <img class="prod-foto-mini" src="{{ url_for('foto', pid=p.id) }}" alt="{{ p.nombre }}">
                     {% endif %}
                     <span class="prod-nombre">{{ p.nombre }}</span>
-                    <span class="estado on">{{ '%.2f'|format(p.precio_kg) }} €/kg</span>
+                    {% if es_premium and tienda.premium_desc %}
+                        {% set pprecio = (p.precio_kg * (1 - tienda.premium_desc / 100)) %}
+                        <span class="estado on">{{ '%.2f'|format(pprecio) }} €/kg
+                            <span class="precio-tachado">{{ '%.2f'|format(p.precio_kg) }}</span></span>
+                    {% else %}
+                        <span class="estado on">{{ '%.2f'|format(p.precio_kg) }} €/kg</span>
+                    {% endif %}
                 </div>
                 {% set mio = reservado.get(p.id, 0) %}
                 {% set ajeno = otros.get(p.id, 0) %}
-                {% set queda = p.stock_kg - mio %}
+                {% set queda = p.stock_kg - mio - (firme_otros.get(p.id, 0)) %}
                 <form method="post" action="{{ url_for('agregar_carrito', tid=tienda.id) }}" class="campo">
                     <div class="campo-fila">
                         <input type="text" inputmode="decimal" name="cantidad" placeholder="kg (ej. 0,5)"

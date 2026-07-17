@@ -740,11 +740,38 @@ def get_comprador(comprador_id):
     conn = _connect()
     try:
         row = conn.execute(
-            "SELECT id, nombre, email FROM compradores WHERE id = ?", (comprador_id,)
+            "SELECT id, nombre, email, premium FROM compradores WHERE id = ?", (comprador_id,)
         ).fetchone()
     finally:
         conn.close()
     return dict(row) if row else None
+
+
+def set_comprador_premium(comprador_id, premium):
+    """Activa o cancela el premium de un comprador (pago simulado)."""
+    conn = _connect()
+    try:
+        conn.execute(
+            "UPDATE compradores SET premium = ? WHERE id = ?",
+            (1 if premium else 0, comprador_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def set_premium_desc(tienda_id, pct):
+    """% de descuento que la tienda da a los clientes premium (0 = ninguno)."""
+    try:
+        pct = max(0.0, min(90.0, float(pct or 0)))
+    except (TypeError, ValueError):
+        pct = 0.0
+    conn = _connect()
+    try:
+        conn.execute("UPDATE tiendas SET premium_desc = ? WHERE id = ?", (pct, tienda_id))
+        conn.commit()
+    finally:
+        conn.close()
 
 
 # ------------------------------------------------ estadísticas del dueño ---
@@ -979,10 +1006,11 @@ def borrar_aviso(tienda_id, aviso_id):
 
 # ------------------------------------------------ reservas de carrito ---
 
-def sincronizar_reservas(tienda_id, web_id, lineas, minutos=30):
+def sincronizar_reservas(tienda_id, web_id, lineas, minutos=30, firme=0):
     """Refleja en la BD lo que un cliente tiene en su carrito de una tienda, para
     que otros vean "X kg en carrito de otros". Reescribe sus reservas (suma por
-    producto) con una caducidad de 'minutos'. lineas: [{producto_id, cantidad}]."""
+    producto) con una caducidad de 'minutos'. lineas: [{producto_id, cantidad}].
+    firme=1 (clientes premium) hace que la reserva SÍ bloquee el stock a los demás."""
     expira = (datetime.now(timezone.utc) + timedelta(minutes=minutos)).isoformat()
     por_producto = {}
     for l in lineas:
@@ -995,13 +1023,30 @@ def sincronizar_reservas(tienda_id, web_id, lineas, minutos=30):
         )
         for pid, kg in por_producto.items():
             conn.execute(
-                """INSERT INTO reservas (tienda_id, web_id, producto_id, cantidad_kg, expira_en)
-                   VALUES (?, ?, ?, ?, ?)""",
-                (tienda_id, str(web_id), pid, kg, expira),
+                """INSERT INTO reservas (tienda_id, web_id, producto_id, cantidad_kg, expira_en, firme)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (tienda_id, str(web_id), pid, kg, expira, 1 if firme else 0),
             )
         conn.commit()
     finally:
         conn.close()
+
+
+def reservas_firmes_de_otros(tienda_id, web_id):
+    """kg reservados EN FIRME (premium) por OTROS clientes, por producto. Estos sí
+    bloquean el stock disponible para los demás."""
+    ahora = _now()
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            """SELECT producto_id, SUM(cantidad_kg) kg FROM reservas
+               WHERE tienda_id = ? AND web_id != ? AND firme = 1 AND expira_en >= ?
+               GROUP BY producto_id""",
+            (tienda_id, str(web_id), ahora),
+        ).fetchall()
+    finally:
+        conn.close()
+    return {r["producto_id"]: r["kg"] for r in rows}
 
 
 def limpiar_reservas(tienda_id, web_id):
@@ -1410,9 +1455,12 @@ def buscar_producto_en_tiendas(nombre):
 # ----------------------------------------------------------------- pedidos ---
 
 def crear_pedido(tienda_id, cliente, producto_id, cantidad_kg, chat_id=None,
-                 hora_recogida=None, notas=None, pago="tienda", pagado=0):
+                 hora_recogida=None, notas=None, pago="tienda", pagado=0,
+                 precio_kg=None):
     """Registra un pedido descontando stock de forma atómica.
     pago: 'tienda' (paga físicamente) | 'online' (pago simulado). pagado: 0/1.
+    precio_kg: si se indica, se cobra ese precio (p. ej. con descuento premium);
+    si es None, se usa el precio actual del producto.
     Devuelve (True, pedido_id) o (False, stock_disponible)."""
     hora_recogida = (hora_recogida or "").strip() or None
     notas = (notas or "").strip() or None
@@ -1433,6 +1481,7 @@ def crear_pedido(tienda_id, cliente, producto_id, cantidad_kg, chat_id=None,
         if cur.rowcount == 0:
             conn.rollback()
             return (False, prod["stock_kg"])
+        precio = prod["precio_kg"] if precio_kg is None else round(float(precio_kg), 2)
         nuevo_id = _insert_id(
             conn,
             """INSERT INTO pedidos
@@ -1440,7 +1489,7 @@ def crear_pedido(tienda_id, cliente, producto_id, cantidad_kg, chat_id=None,
                   precio_kg, estado, chat_id, hora_recogida, notas, pago, pagado, created_at)
                VALUES (?, ?, ?, ?, ?, ?, 'pendiente', ?, ?, ?, ?, ?, ?)""",
             (tienda_id, cliente, producto_id, prod["nombre"], cantidad_kg,
-             prod["precio_kg"], str(chat_id) if chat_id is not None else None,
+             precio, str(chat_id) if chat_id is not None else None,
              hora_recogida, notas, pago, pagado, _now()),
         )
         # Fidelidad: cada pedido suma un sello (si el cliente está identificado).

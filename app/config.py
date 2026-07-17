@@ -36,6 +36,9 @@ SECRET_KEY = _env("SECRET_KEY", "carniceria-secreto-dev-cambiar")
 LICENCIA_PRECIO = float(os.getenv("LICENCIA_PRECIO", "60"))
 MENSUALIDAD = float(os.getenv("MENSUALIDAD", "20"))
 
+# Precio del servicio premium para compradores (tipo Glovo). Pago SIMULADO.
+PREMIUM_PRECIO = float(os.getenv("PREMIUM_PRECIO", "5"))
+
 # Contraseña para la zona de gestión de descuentos (solo tú, el dueño). Ponla en
 # el hosting como ADMIN_KEY; si está vacía, la zona /gestion queda deshabilitada.
 ADMIN_KEY = _env("ADMIN_KEY")
