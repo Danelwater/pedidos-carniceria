@@ -156,6 +156,20 @@ def _migraciones(conn):
         conn.execute("ALTER TABLE tiendas ADD COLUMN abierta INTEGER NOT NULL DEFAULT 1")
     if not _columna_existe(conn, "resenas", "comentario"):
         conn.execute("ALTER TABLE resenas ADD COLUMN comentario TEXT")
+    if not _columna_existe(conn, "tiendas", "mensualidad_gratis"):
+        conn.execute("ALTER TABLE tiendas ADD COLUMN mensualidad_gratis INTEGER NOT NULL DEFAULT 0")
+    if not _columna_existe(conn, "descuentos", "maestro"):
+        conn.execute("ALTER TABLE descuentos ADD COLUMN maestro INTEGER NOT NULL DEFAULT 0")
+    if not _columna_existe(conn, "licencias", "maestro"):
+        conn.execute("ALTER TABLE licencias ADD COLUMN maestro INTEGER NOT NULL DEFAULT 0")
+    # INVITADO es el código maestro (gratis licencia + mensualidad) durante pruebas.
+    conn.execute(
+        """INSERT INTO descuentos (codigo, tipo, valor, activo, maestro, usos, created_at)
+           VALUES ('INVITADO', 'porcentaje', 100, 1, 1, 0, ?)
+           ON CONFLICT (codigo) DO UPDATE SET maestro = 1, activo = 1,
+               tipo = 'porcentaje', valor = 100""",
+        (_now(),),
+    )
 
 
 def _now():
@@ -190,19 +204,30 @@ def init_db():
         _esquema = (
             """
             CREATE TABLE IF NOT EXISTS tiendas (
+                id               INTEGER PRIMARY KEY AUTOINCREMENT,
+                nombre           TEXT NOT NULL,
+                direccion        TEXT NOT NULL,
+                email            TEXT NOT NULL UNIQUE,
+                password_hash    TEXT NOT NULL,
+                activa           INTEGER NOT NULL DEFAULT 1,
+                abierta          INTEGER NOT NULL DEFAULT 1,
+                mensualidad_gratis INTEGER NOT NULL DEFAULT 0,
+                created_at       TEXT NOT NULL
+            );
+
+            -- Compradores (clientes con cuenta propia en la web).
+            CREATE TABLE IF NOT EXISTS compradores (
                 id            INTEGER PRIMARY KEY AUTOINCREMENT,
                 nombre        TEXT NOT NULL,
-                direccion     TEXT NOT NULL,
                 email         TEXT NOT NULL UNIQUE,
                 password_hash TEXT NOT NULL,
-                activa        INTEGER NOT NULL DEFAULT 1,
-                abierta       INTEGER NOT NULL DEFAULT 1,
                 created_at    TEXT NOT NULL
             );
 
             CREATE TABLE IF NOT EXISTS licencias (
                 codigo     TEXT PRIMARY KEY,
                 usada      INTEGER NOT NULL DEFAULT 0,
+                maestro    INTEGER NOT NULL DEFAULT 0,
                 tienda_id  INTEGER REFERENCES tiendas(id),
                 created_at TEXT NOT NULL
             );
@@ -279,6 +304,7 @@ def init_db():
                 tipo       TEXT NOT NULL,   -- 'porcentaje' | 'fijo'
                 valor      REAL NOT NULL,
                 activo     INTEGER NOT NULL DEFAULT 1,
+                maestro    INTEGER NOT NULL DEFAULT 0,  -- gratis licencia + mensualidad
                 usos       INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL
             );
@@ -376,17 +402,24 @@ def _registrar_uso_descuento(conn, codigo):
 
 def generar_licencia(codigo_descuento=None):
     """Genera una licencia nueva (tras 'pagar') y anota el uso del descuento.
-    Devuelve el código de licencia creado."""
+    Si el descuento es MAESTRO, la licencia queda marcada como maestra (dará
+    también la mensualidad gratis). Devuelve el código de licencia creado."""
     conn = _connect()
     try:
-        # Código único tipo CARNI-AB12CD.
+        maestro = 0
+        if codigo_descuento:
+            d = conn.execute(
+                "SELECT maestro FROM descuentos WHERE codigo = ?",
+                (codigo_descuento.strip().upper(),),
+            ).fetchone()
+            maestro = 1 if (d and d["maestro"]) else 0
         while True:
             codigo = "CARNI-" + secrets.token_hex(3).upper()
             if conn.execute("SELECT 1 FROM licencias WHERE codigo = ?", (codigo,)).fetchone() is None:
                 break
         conn.execute(
-            "INSERT INTO licencias (codigo, usada, created_at) VALUES (?, 0, ?)",
-            (codigo, _now()),
+            "INSERT INTO licencias (codigo, usada, maestro, created_at) VALUES (?, 0, ?, ?)",
+            (codigo, maestro, _now()),
         )
         _registrar_uso_descuento(conn, codigo_descuento)
         conn.commit()
@@ -402,7 +435,7 @@ def crear_tienda(nombre, direccion, email, password, licencia):
     conn = _connect()
     try:
         lic = conn.execute(
-            "SELECT usada FROM licencias WHERE codigo = ?", (licencia,)
+            "SELECT usada, maestro FROM licencias WHERE codigo = ?", (licencia,)
         ).fetchone()
         if lic is None:
             return (False, "El código de licencia no existe.")
@@ -411,11 +444,13 @@ def crear_tienda(nombre, direccion, email, password, licencia):
         if conn.execute("SELECT 1 FROM tiendas WHERE email = ?", (email,)).fetchone():
             return (False, "Ya hay una cuenta con ese email.")
 
+        gratis = 1 if lic["maestro"] else 0  # licencia maestra → mensualidad gratis
         tienda_id = _insert_id(
             conn,
-            """INSERT INTO tiendas (nombre, direccion, email, password_hash, activa, created_at)
-               VALUES (?, ?, ?, ?, 1, ?)""",
-            (nombre, direccion, email, _hash(password), _now()),
+            """INSERT INTO tiendas (nombre, direccion, email, password_hash, activa,
+                                    mensualidad_gratis, created_at)
+               VALUES (?, ?, ?, ?, 1, ?, ?)""",
+            (nombre, direccion, email, _hash(password), gratis, _now()),
         )
         conn.execute(
             "UPDATE licencias SET usada = 1, tienda_id = ? WHERE codigo = ?",
@@ -446,6 +481,79 @@ def get_tienda(tienda_id):
     finally:
         conn.close()
     return dict(row) if row else None
+
+
+# ------------------------------------------------ compradores (cuentas web) ---
+
+def crear_comprador(nombre, email, password):
+    """Registra un comprador. Devuelve (True, id) o (False, motivo)."""
+    conn = _connect()
+    try:
+        if conn.execute("SELECT 1 FROM compradores WHERE email = ?", (email,)).fetchone():
+            return (False, "Ya hay una cuenta con ese email.")
+        cid = _insert_id(
+            conn,
+            "INSERT INTO compradores (nombre, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
+            (nombre, email, _hash(password), _now()),
+        )
+        conn.commit()
+        return (True, cid)
+    finally:
+        conn.close()
+
+
+def login_comprador(email, password):
+    conn = _connect()
+    try:
+        row = conn.execute("SELECT * FROM compradores WHERE email = ?", (email,)).fetchone()
+    finally:
+        conn.close()
+    if row and check_password_hash(row["password_hash"], password):
+        return dict(row)
+    return None
+
+
+def get_comprador(comprador_id):
+    conn = _connect()
+    try:
+        row = conn.execute(
+            "SELECT id, nombre, email FROM compradores WHERE id = ?", (comprador_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+    return dict(row) if row else None
+
+
+# ------------------------------------------------ estadísticas del dueño ---
+
+def estadisticas_dueno():
+    """Métricas globales de la plataforma (para el panel del dueño)."""
+    conn = _connect()
+    try:
+        def n(sql, p=()):
+            return conn.execute(sql, p).fetchone()["c"]
+        return {
+            "tiendas": n("SELECT COUNT(*) c FROM tiendas WHERE activa = 1"),
+            "compradores": n("SELECT COUNT(*) c FROM compradores"),
+            "pedidos": n("SELECT COUNT(*) c FROM pedidos"),
+            "licencias_usadas": n("SELECT COUNT(*) c FROM licencias WHERE usada = 1"),
+            "licencias_libres": n("SELECT COUNT(*) c FROM licencias WHERE usada = 0"),
+            "de_pago": n("SELECT COUNT(*) c FROM tiendas WHERE activa = 1 AND mensualidad_gratis = 0"),
+            "gratis": n("SELECT COUNT(*) c FROM tiendas WHERE activa = 1 AND mensualidad_gratis = 1"),
+        }
+    finally:
+        conn.close()
+
+
+def get_tiendas_todas():
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            "SELECT id, nombre, email, activa, mensualidad_gratis, created_at FROM tiendas ORDER BY id DESC"
+        ).fetchall()
+    finally:
+        conn.close()
+    return [dict(r) for r in rows]
 
 
 def get_tiendas_activas():

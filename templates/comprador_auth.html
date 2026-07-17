@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <title>{{ 'Crear cuenta' if modo == 'registro' else 'Entrar' }} · Carnicerías</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    {% include "_pwa.html" %}
+</head>
+<body>
+    <header class="topbar"><span class="logo">🥩 Carnicerías</span></header>
+    <main class="auth">
+        {% if modo == 'registro' %}
+            <h1>Crear cuenta de comprador</h1>
+            {% if error %}<p class="error">{{ error }}</p>{% endif %}
+            <form method="post" action="{{ url_for('comprador_registro') }}" class="auth-form">
+                <label>Tu nombre
+                    <input type="text" name="nombre" required value="{{ datos.nombre if datos else '' }}">
+                </label>
+                <label>Email
+                    <input type="email" name="email" required value="{{ datos.email if datos else '' }}">
+                </label>
+                <label>Contraseña
+                    <input type="password" name="password" id="pass" required>
+                </label>
+                <label class="ver-pass">
+                    <input type="checkbox" onclick="document.getElementById('pass').type = this.checked ? 'text' : 'password'">
+                    Ver contraseña
+                </label>
+                <button type="submit" class="btn-enviar">Crear cuenta</button>
+            </form>
+            <p class="auth-alt">¿Ya tienes cuenta? <a href="{{ url_for('comprador_entrar') }}">Entrar</a></p>
+        {% else %}
+            <h1>Entrar como comprador</h1>
+            {% if error %}<p class="error">{{ error }}</p>{% endif %}
+            <form method="post" action="{{ url_for('comprador_entrar') }}" class="auth-form">
+                <label>Email
+                    <input type="email" name="email" required autocomplete="username">
+                </label>
+                <label>Contraseña
+                    <input type="password" name="password" id="pass" required autocomplete="current-password">
+                </label>
+                <label class="ver-pass">
+                    <input type="checkbox" onclick="document.getElementById('pass').type = this.checked ? 'text' : 'password'">
+                    Ver contraseña
+                </label>
+                <button type="submit" class="btn-enviar">Entrar</button>
+            </form>
+            <p class="auth-alt">¿No tienes cuenta? <a href="{{ url_for('comprador_registro') }}">Crear cuenta</a></p>
+        {% endif %}
+        <p class="auth-alt"><a href="{{ url_for('inicio') }}">← Volver</a></p>
+    </main>
+</body>
+</html>

@@ -16,13 +16,17 @@
             licencia y date de alta en un minuto.</p>
 
         <div class="precio-caja">
-            <div class="precio-label">Precio de la licencia</div>
-            <div class="precio-valor">{{ '%.2f'|format(precio) }} €
+            <div class="precio-label">Licencia inicial (pago único)</div>
+            <div class="precio-valor">{{ '%g'|format(precio) }} $
                 {% if precio_base and precio < precio_base %}
-                    <span class="precio-tachado">{{ '%.2f'|format(precio_base) }} €</span>
+                    <span class="precio-tachado">{{ '%g'|format(precio_base) }} $</span>
                 {% endif %}
             </div>
+            <div class="precio-label" style="margin-top:10px;">Después</div>
+            <div class="precio-valor" style="font-size:1.2rem;">{{ '%g'|format(MENSUALIDAD) }} $/mes</div>
         </div>
+        <p class="ayuda">Con un código maestro (como <strong>INVITADO</strong>) la licencia y la
+            mensualidad salen <strong>gratis</strong>. El cobro está simulado hasta activar el pago online.</p>
 
         {% if aviso %}<p class="banner">{{ aviso }}</p>{% endif %}
         {% if error %}<p class="error">{{ error }}</p>{% endif %}

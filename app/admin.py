@@ -17,6 +17,11 @@ app = Flask(__name__, template_folder="../templates", static_folder="../static")
 app.secret_key = config.SECRET_KEY
 
 
+@app.context_processor
+def _valores_comunes():
+    return {"MENSUALIDAD": config.MENSUALIDAD, "LICENCIA_PRECIO": config.LICENCIA_PRECIO}
+
+
 def _numero(valor):
     if valor is None:
         return None
@@ -75,26 +80,77 @@ def inicio():
 # ----------------------------------------------- COMPRADOR (todo en la app) ---
 
 def _web_id():
-    """Identificador del comprador guardado en su navegador (para su historial)."""
-    if "web_id" not in session:
-        session["web_id"] = "web-" + uuid.uuid4().hex[:12]
-        session.permanent = True
-    return session["web_id"]
+    """Identidad del comprador logueado, para enlazar sus pedidos/historial."""
+    return "user-%s" % session["comprador_id"]
 
 
 def _carrito():
     return session.get("carrito", {"tienda_id": None, "lineas": []})
 
 
+def comprador_requerido(f):
+    @wraps(f)
+    def wrapper(*args, **kwargs):
+        if not session.get("comprador_id"):
+            return redirect(url_for("comprador_entrar"))
+        return f(*args, **kwargs)
+    return wrapper
+
+
+@app.route("/comprador/registro", methods=["GET", "POST"])
+def comprador_registro():
+    db.init_db()
+    if request.method == "POST":
+        f = request.form
+        ok, res = db.crear_comprador(
+            (f.get("nombre") or "").strip(),
+            (f.get("email") or "").strip().lower(),
+            f.get("password") or "",
+        )
+        if ok:
+            session["comprador_id"] = res
+            session.permanent = True
+            return redirect(url_for("comprador"))
+        return render_template("comprador_auth.html", modo="registro", error=res, datos=f)
+    return render_template("comprador_auth.html", modo="registro")
+
+
+@app.route("/comprador/entrar", methods=["GET", "POST"])
+def comprador_entrar():
+    db.init_db()
+    if request.method == "POST":
+        c = db.login_comprador(
+            (request.form.get("email") or "").strip().lower(),
+            request.form.get("password") or "",
+        )
+        if c:
+            session["comprador_id"] = c["id"]
+            session.permanent = True
+            return redirect(url_for("comprador"))
+        return render_template("comprador_auth.html", modo="entrar", error="Email o contraseña incorrectos.")
+    return render_template("comprador_auth.html", modo="entrar")
+
+
+@app.route("/comprador/salir")
+def comprador_salir():
+    session.pop("comprador_id", None)
+    session.pop("carrito", None)
+    return redirect(url_for("comprador_entrar"))
+
+
 @app.route("/comprador")
+@comprador_requerido
 def comprador():
     """Home del comprador: lista de carnicerías."""
-    db.init_db()
-    _web_id()
-    return render_template("comprador.html", tiendas=db.get_tiendas_activas())
+    return render_template(
+        "comprador.html",
+        tiendas=db.get_tiendas_activas(),
+        comprador=db.get_comprador(session["comprador_id"]),
+    )
 
 
 @app.route("/c/<int:tid>")
+@comprador_requerido
 def tienda_publica(tid):
     db.revisar_revert(tid)
     t = db.get_tienda(tid)
@@ -115,6 +171,7 @@ def tienda_publica(tid):
 
 
 @app.route("/c/<int:tid>/valorar", methods=["POST"])
+@comprador_requerido
 def valorar_web(tid):
     estrellas = request.form.get("estrellas", type=int)
     comentario = request.form.get("comentario")
@@ -124,6 +181,7 @@ def valorar_web(tid):
 
 
 @app.route("/c/repetir/<int:pedido_id>", methods=["POST"])
+@comprador_requerido
 def repetir_pedido(pedido_id):
     p = db.get_pedido(pedido_id)
     if not p or p["chat_id"] != _web_id():
@@ -142,6 +200,7 @@ def repetir_pedido(pedido_id):
 
 
 @app.route("/c/<int:tid>/agregar", methods=["POST"])
+@comprador_requerido
 def agregar_carrito(tid):
     pid = request.form.get("producto_id", type=int)
     cant = _numero(request.form.get("cantidad"))
@@ -161,6 +220,7 @@ def agregar_carrito(tid):
 
 
 @app.route("/c/carrito")
+@comprador_requerido
 def carrito():
     car = _carrito()
     if not car.get("lineas"):
@@ -168,11 +228,12 @@ def carrito():
     total = sum(l["precio"] * l["cantidad"] for l in car["lineas"])
     return render_template(
         "carrito.html", car=car, tienda=db.get_tienda(car["tienda_id"]),
-        total=total, nombre=session.get("cliente_nombre", ""),
+        total=total, comprador=db.get_comprador(session["comprador_id"]),
     )
 
 
 @app.route("/c/carrito/quitar/<int:idx>", methods=["POST"])
+@comprador_requerido
 def quitar_carrito(idx):
     car = _carrito()
     if 0 <= idx < len(car.get("lineas", [])):
@@ -182,12 +243,12 @@ def quitar_carrito(idx):
 
 
 @app.route("/c/confirmar", methods=["POST"])
+@comprador_requerido
 def confirmar_web():
-    nombre = (request.form.get("nombre") or "").strip()
     car = _carrito()
-    if not nombre or not car.get("lineas"):
+    if not car.get("lineas"):
         return redirect(url_for("carrito"))
-    session["cliente_nombre"] = nombre
+    nombre = db.get_comprador(session["comprador_id"])["nombre"]
     wid = _web_id()
     tid = car["tienda_id"]
     registrados = 0
@@ -203,6 +264,7 @@ def confirmar_web():
 
 
 @app.route("/c/pedidos")
+@comprador_requerido
 def mis_pedidos():
     return render_template(
         "mis_pedidos.html",
@@ -242,6 +304,9 @@ def login():
         )
         if tienda:
             session["tienda_id"] = tienda["id"]
+            # Si es la cuenta del dueño de la plataforma, va al panel del dueño.
+            if config.OWNER_EMAIL and tienda["email"].lower() == config.OWNER_EMAIL:
+                return redirect(url_for("dueno"))
             return redirect(url_for("panel"))
         return render_template("login.html", error="Email o contraseña incorrectos.")
     return render_template("login.html")
@@ -251,6 +316,49 @@ def login():
 def logout():
     session.clear()
     return redirect(url_for("login"))
+
+
+# ------------------------------------------------- panel del DUEÑO (privado) ---
+
+def _es_dueno():
+    tid = session.get("tienda_id")
+    if not tid or not config.OWNER_EMAIL:
+        return False
+    t = db.get_tienda(tid)
+    return t is not None and t["email"].lower() == config.OWNER_EMAIL
+
+
+@app.route("/dueno")
+def dueno():
+    if not _es_dueno():
+        return redirect(url_for("login"))
+    return render_template(
+        "dueno.html",
+        stats=db.estadisticas_dueno(),
+        tiendas=db.get_tiendas_todas(),
+        descuentos=db.listar_descuentos(),
+        precio=config.LICENCIA_PRECIO,
+        mensualidad=config.MENSUALIDAD,
+    )
+
+
+@app.route("/dueno/descuento", methods=["POST"])
+def dueno_descuento():
+    if not _es_dueno():
+        return redirect(url_for("login"))
+    codigo = (request.form.get("codigo") or "").strip()
+    tipo = request.form.get("tipo")
+    valor = _numero(request.form.get("valor"))
+    if codigo and tipo in ("porcentaje", "fijo") and valor is not None:
+        db.crear_descuento(codigo, tipo, valor)
+    return redirect(url_for("dueno"))
+
+
+@app.route("/dueno/descuento/borrar/<codigo>", methods=["POST"])
+def dueno_descuento_borrar(codigo):
+    if _es_dueno():
+        db.borrar_descuento(codigo)
+    return redirect(url_for("dueno"))
 
 
 # --------------------------------------------- comprar licencia (público) ---

@@ -33,11 +33,8 @@
         <div class="precio-valor">{{ '%.2f'|format(total) }} €</div>
     </div>
 
+    <p class="ayuda">Pedido a nombre de <strong>{{ comprador.nombre }}</strong></p>
     <form method="post" action="{{ url_for('confirmar_web') }}" class="oferta-form">
-        <label style="font-weight:700;">¿A nombre de quién es el pedido?
-            <input type="text" name="nombre" required value="{{ nombre }}"
-                   style="width:100%;margin-top:6px;border:1px solid var(--borde);border-radius:12px;padding:14px;font-size:1.05rem;box-sizing:border-box;">
-        </label>
         <button type="submit" class="btn-enviar">✅ Confirmar pedido</button>
     </form>
     <a href="{{ url_for('tienda_publica', tid=car.tienda_id) }}" class="auth-alt" style="display:block;text-align:center;">

@@ -32,12 +32,17 @@ ADMIN_PORT = int(os.getenv("ADMIN_PORT", "8000"))
 # Clave para las sesiones de login del panel (cámbiala en producción).
 SECRET_KEY = _env("SECRET_KEY", "carniceria-secreto-dev-cambiar")
 
-# Precio de la licencia (€). De momento el pago es simulado; luego irá por Stripe.
-LICENCIA_PRECIO = float(os.getenv("LICENCIA_PRECIO", "15"))
+# Precio de la licencia inicial y la mensualidad. Pago SIMULADO hasta tener Stripe.
+LICENCIA_PRECIO = float(os.getenv("LICENCIA_PRECIO", "60"))
+MENSUALIDAD = float(os.getenv("MENSUALIDAD", "20"))
 
 # Contraseña para la zona de gestión de descuentos (solo tú, el dueño). Ponla en
 # el hosting como ADMIN_KEY; si está vacía, la zona /gestion queda deshabilitada.
 ADMIN_KEY = _env("ADMIN_KEY")
+
+# Email del dueño de la plataforma: al iniciar sesión con esa cuenta de tienda,
+# se entra al PANEL DEL DUEÑO en vez de al panel de carnicero.
+OWNER_EMAIL = _env("OWNER_EMAIL").lower()
 
 # Base de datos en la nube (Postgres) para producción. Si está vacía, se usa
 # SQLite local (desarrollo). En el hosting se pone DATABASE_URL de Supabase.

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <title>Panel del dueño</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    {% include "_pwa.html" %}
+</head>
+<body>
+    <header class="topbar">
+        <span class="logo">👑 Panel del dueño</span>
+        <a href="{{ url_for('logout') }}" class="salir">Salir</a>
+    </header>
+    <main>
+        <div class="section-head"><h1>Resumen</h1></div>
+        <div class="resumen">
+            <div class="resumen-dato"><span class="r-num">{{ stats.tiendas }}</span><span class="r-lbl">carnicerías</span></div>
+            <div class="resumen-dato"><span class="r-num">{{ stats.compradores }}</span><span class="r-lbl">compradores</span></div>
+            <div class="resumen-dato"><span class="r-num">{{ stats.pedidos }}</span><span class="r-lbl">pedidos</span></div>
+        </div>
+        <div class="resumen">
+            <div class="resumen-dato"><span class="r-num">{{ stats.de_pago }}</span><span class="r-lbl">de pago</span></div>
+            <div class="resumen-dato"><span class="r-num">{{ stats.gratis }}</span><span class="r-lbl">gratis (maestro)</span></div>
+            <div class="resumen-dato"><span class="r-num">{{ stats.licencias_libres }}</span><span class="r-lbl">licencias libres</span></div>
+        </div>
+        <p class="ayuda">Modelo: licencia inicial {{ '%g'|format(precio) }} $ + {{ '%g'|format(mensualidad) }} $/mes
+            (pago simulado hasta conectar Stripe). Ingresos mensuales estimados:
+            <strong>{{ '%g'|format(stats.de_pago * mensualidad) }} $/mes</strong>.</p>
+
+        <div class="section-head sub"><h2>Carnicerías</h2></div>
+        <ul class="cards">
+        {% for t in tiendas %}
+            <li class="card"><div class="card-body">
+                <div class="cliente">{{ t.nombre }}</div>
+                <div class="meta">{{ t.email }} ·
+                    {% if t.mensualidad_gratis %}🎁 gratis{% else %}💳 de pago{% endif %}
+                    {% if not t.activa %} · ⛔ inactiva{% endif %}
+                </div>
+            </div></li>
+        {% else %}
+            <li class="card"><div class="card-body"><div class="meta">Aún no hay carnicerías.</div></div></li>
+        {% endfor %}
+        </ul>
+
+        <div class="section-head sub"><h2>Códigos de descuento</h2></div>
+        <details class="nuevo" open>
+            <summary>➕ Crear código</summary>
+            <form method="post" action="{{ url_for('dueno_descuento') }}" class="nuevo-form">
+                <label>Código <input type="text" name="codigo" required placeholder="VERANO25"></label>
+                <div class="nuevo-fila">
+                    <label>Tipo
+                        <select name="tipo">
+                            <option value="porcentaje">% descuento</option>
+                            <option value="fijo">$ descuento</option>
+                        </select>
+                    </label>
+                    <label>Valor <input type="text" inputmode="decimal" name="valor" required placeholder="25"></label>
+                </div>
+                <button type="submit" class="btn-enviar">Crear</button>
+            </form>
+        </details>
+        <ul class="cards">
+        {% for d in descuentos %}
+            <li class="card"><div class="card-body">
+                <div class="cliente">{{ d.codigo }} {% if d.maestro %}👑{% endif %}</div>
+                <div class="meta">
+                    {% if d.tipo == 'porcentaje' %}{{ '%g'|format(d.valor) }}%{% else %}{{ '%g'|format(d.valor) }} ${% endif %}
+                    · usado {{ d.usos }}
+                </div>
+            </div>
+            {% if not d.maestro %}
+            <form method="post" action="{{ url_for('dueno_descuento_borrar', codigo=d.codigo) }}">
+                <button type="submit" class="btn-quitar">Borrar</button>
+            </form>
+            {% endif %}
+            </li>
+        {% endfor %}
+        </ul>
+    </main>
+</body>
+</html>
