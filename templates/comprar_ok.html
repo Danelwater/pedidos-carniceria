@@ -19,13 +19,28 @@
 
         <div class="precio-caja">
             <div class="precio-label">Tu código de licencia</div>
-            <div class="precio-valor" style="font-size:1.6rem; letter-spacing:1px;">{{ licencia }}</div>
+            <div class="precio-valor" id="lic" style="font-size:1.6rem; letter-spacing:1px;">{{ licencia }}</div>
         </div>
 
-        <p class="ayuda">Guárdalo. Ahora date de alta con este código para crear tu tienda.</p>
-        <a href="{{ url_for('registro') }}" class="btn-enviar" style="display:block; text-align:center; text-decoration:none;">
+        <button type="button" class="btn-guardar" style="width:100%;" onclick="copiarLic()">
+            📋 Copiar el código
+        </button>
+        <p class="ayuda" id="copiado" style="display:none; color:var(--rojo);">✅ Copiado.</p>
+
+        <p class="ayuda">Pulsa el botón de abajo para darte de alta: <strong>el código ya se
+            rellena solo</strong>, no tienes que copiarlo a mano.</p>
+        <a href="{{ url_for('registro', licencia=licencia) }}" class="btn-enviar" style="display:block; text-align:center; text-decoration:none;">
             Dar de alta mi carnicería
         </a>
+
+        <script>
+        function copiarLic() {
+            var t = document.getElementById('lic').textContent.trim();
+            navigator.clipboard.writeText(t).then(function () {
+                document.getElementById('copiado').style.display = 'block';
+            });
+        }
+        </script>
     </main>
 </body>
 </html>

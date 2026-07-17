@@ -340,18 +340,24 @@ def registro():
     db.init_db()
     if request.method == "POST":
         f = request.form
+        email = (f.get("email") or "").strip().lower()
         ok, resultado = db.crear_tienda(
             nombre=(f.get("nombre") or "").strip(),
             direccion=(f.get("direccion") or "").strip(),
-            email=(f.get("email") or "").strip().lower(),
+            email=email,
             password=f.get("password") or "",
             licencia=(f.get("licencia") or "").strip(),
         )
         if ok:
             session["tienda_id"] = resultado
+            # Si se registra con el email del dueño, va directo al panel del dueño.
+            if config.OWNER_EMAIL and email == config.OWNER_EMAIL:
+                return redirect(url_for("dueno"))
             return redirect(url_for("panel"))
         return render_template("registro.html", error=resultado, datos=f)
-    return render_template("registro.html")
+    # La licencia puede venir en la URL (desde la página de "licencia lista"),
+    # así el usuario no tiene que copiarla a mano y no la pierde.
+    return render_template("registro.html", licencia=request.args.get("licencia", ""))
 
 
 @app.route("/login", methods=["GET", "POST"])

@@ -35,7 +35,7 @@
             </label>
             <label>Código de licencia
                 <input type="text" name="licencia" required placeholder="CARNI-2026-XXX"
-                       value="{{ datos.licencia if datos else '' }}">
+                       value="{{ datos.licencia if datos else (licencia or '') }}">
             </label>
             <button type="submit" class="btn-enviar">Crear mi tienda</button>
         </form>
