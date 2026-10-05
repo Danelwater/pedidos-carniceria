@@ -233,6 +233,9 @@ def _migraciones(conn):
     # Foto opcional en la reseña del cliente.
     if not _columna_existe(conn, "resenas", "foto"):
         conn.execute("ALTER TABLE resenas ADD COLUMN foto TEXT")
+    # Foto de reseña reportada por el carnicero (pendiente de que la revise el dueño).
+    if not _columna_existe(conn, "resenas", "foto_reportada"):
+        conn.execute("ALTER TABLE resenas ADD COLUMN foto_reportada INTEGER NOT NULL DEFAULT 0")
     # Ubicación de la tienda para el mapa (latitud/longitud).
     if not _columna_existe(conn, "tiendas", "lat"):
         conn.execute("ALTER TABLE tiendas ADD COLUMN lat REAL")
@@ -1977,12 +1980,70 @@ def get_resenas(tienda_id, limite=20):
     conn = _connect()
     try:
         rows = conn.execute(
-            """SELECT id, estrellas, comentario, respuesta, created_at,
+            """SELECT id, estrellas, comentario, respuesta, created_at, foto_reportada,
                       (foto IS NOT NULL) AS tiene_foto
                FROM resenas
                WHERE tienda_id = ? AND comentario IS NOT NULL
                ORDER BY id DESC LIMIT ?""",
             (tienda_id, limite),
+        ).fetchall()
+    finally:
+        conn.close()
+    return [dict(r) for r in rows]
+
+
+def reportar_foto_resena(tienda_id, resena_id):
+    """El carnicero avisa al dueño de una foto de reseña (verifica que es suya).
+    No borra nada: la deja marcada para que el dueño la revise. Devuelve la reseña."""
+    conn = _connect()
+    try:
+        conn.execute(
+            "UPDATE resenas SET foto_reportada = 1 WHERE id = ? AND tienda_id = ? AND foto IS NOT NULL",
+            (resena_id, tienda_id),
+        )
+        conn.commit()
+        row = conn.execute(
+            """SELECT r.id, r.estrellas, r.comentario, t.nombre AS tienda
+               FROM resenas r JOIN tiendas t ON t.id = r.tienda_id WHERE r.id = ?""",
+            (resena_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+    return dict(row) if row else None
+
+
+def quitar_foto_resena(resena_id):
+    """El dueño elimina la foto de una reseña (mantiene el texto/estrellas)."""
+    conn = _connect()
+    try:
+        conn.execute(
+            "UPDATE resenas SET foto = NULL, foto_reportada = 0 WHERE id = ?", (resena_id,)
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def mantener_foto_resena(resena_id):
+    """El dueño decide dejar la foto: quita la marca de reportada."""
+    conn = _connect()
+    try:
+        conn.execute("UPDATE resenas SET foto_reportada = 0 WHERE id = ?", (resena_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def resenas_foto_reportada():
+    """Reseñas con foto reportada (para que el dueño las revise), con el nombre
+    de la tienda. No incluye los datos de la foto, solo el id para servirla."""
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            """SELECT r.id, r.estrellas, r.comentario, t.nombre AS tienda, t.id AS tienda_id
+               FROM resenas r JOIN tiendas t ON t.id = r.tienda_id
+               WHERE r.foto_reportada = 1 AND r.foto IS NOT NULL
+               ORDER BY r.id DESC"""
         ).fetchall()
     finally:
         conn.close()

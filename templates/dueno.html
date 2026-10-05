@@ -28,6 +28,36 @@
             (pago simulado hasta conectar Stripe). Ingresos mensuales estimados:
             <strong>{{ '%g'|format(stats.de_pago * mensualidad) }} $/mes</strong>.</p>
 
+        <div class="section-head sub"><h2>📸 Fotos de reseña reportadas
+            {% if reportadas %}<span class="r-num" style="color:#c0271f;font-size:1rem;">({{ reportadas|length }})</span>{% endif %}</h2></div>
+        <p class="ayuda">Un carnicero te ha pedido revisar estas fotos. Decide tú: quítala
+            si es falsa/ofensiva, o déjala si la reseña es legítima.</p>
+        {% if reportadas %}
+            <ul class="cards">
+            {% for r in reportadas %}
+                <li class="prod">
+                    <div class="prod-cabecera">
+                        <span class="prod-nombre">{{ r.tienda }} · {{ '★' * r.estrellas }}</span>
+                    </div>
+                    {% if r.comentario %}<p class="ayuda">"{{ r.comentario }}"</p>{% endif %}
+                    <img src="{{ url_for('resena_foto', resena_id=r.id) }}" alt="Foto reportada"
+                         style="width:100%;max-height:260px;object-fit:cover;border-radius:12px;margin:8px 0;">
+                    <div style="display:flex;gap:8px;">
+                        <form method="post" action="{{ url_for('dueno_foto_quitar', resena_id=r.id) }}" style="flex:1;"
+                              onsubmit="return confirm('¿Quitar esta foto de la reseña? (el texto se queda)');">
+                            <button type="submit" class="btn-toggle desactivar" style="width:100%;">🗑️ Quitar foto</button>
+                        </form>
+                        <form method="post" action="{{ url_for('dueno_foto_mantener', resena_id=r.id) }}" style="flex:1;">
+                            <button type="submit" class="btn-guardar" style="width:100%;">✅ Dejarla</button>
+                        </form>
+                    </div>
+                </li>
+            {% endfor %}
+            </ul>
+        {% else %}
+            <p class="ayuda">No hay fotos pendientes de revisar. 👍</p>
+        {% endif %}
+
         <div class="section-head sub"><h2>Carnicerías</h2></div>
         <ul class="cards">
         {% for t in tiendas %}

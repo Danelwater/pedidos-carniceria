@@ -526,14 +526,21 @@ def registro():
 def login():
     db.init_db()
     if request.method == "POST":
-        tienda = db.login_tienda(
-            (request.form.get("email") or "").strip().lower(),
-            request.form.get("password") or "",
-        )
+        email = (request.form.get("email") or "").strip().lower()
+        password = request.form.get("password") or ""
+        # Acceso del DUEÑO: con su email (OWNER_EMAIL) y la contraseña ADMIN_KEY
+        # entra siempre al panel del dueño, exista o no una tienda con ese email.
+        if (config.OWNER_EMAIL and config.ADMIN_KEY
+                and email == config.OWNER_EMAIL and password == config.ADMIN_KEY):
+            session["es_dueno"] = True
+            session.pop("tienda_id", None)
+            return redirect(url_for("dueno"))
+        tienda = db.login_tienda(email, password)
         if tienda:
             session["tienda_id"] = tienda["id"]
             # Si es la cuenta del dueño de la plataforma, va al panel del dueño.
             if config.OWNER_EMAIL and tienda["email"].lower() == config.OWNER_EMAIL:
+                session["es_dueno"] = True
                 return redirect(url_for("dueno"))
             return redirect(url_for("panel"))
         return render_template("login.html", error="Email o contraseña incorrectos.")
@@ -564,6 +571,9 @@ def logout():
 # ------------------------------------------------- panel del DUEÑO (privado) ---
 
 def _es_dueno():
+    # Acceso por ADMIN_KEY (bandera de sesión puesta en el login).
+    if session.get("es_dueno"):
+        return True
     tid = session.get("tienda_id")
     if not tid or not config.OWNER_EMAIL:
         return False
@@ -580,6 +590,7 @@ def dueno():
         stats=db.estadisticas_dueno(),
         tiendas=db.get_tiendas_todas(),
         descuentos=db.listar_descuentos(),
+        reportadas=db.resenas_foto_reportada(),
         precio=config.LICENCIA_PRECIO,
         mensualidad=config.MENSUALIDAD,
     )
@@ -622,6 +633,24 @@ def dueno_tienda_password(tid):
     nueva = (request.form.get("nueva") or "").strip()
     if len(nueva) >= 4 and db.get_tienda(tid):
         db.cambiar_password_tienda(tid, nueva)
+    return redirect(url_for("dueno"))
+
+
+@app.route("/dueno/foto/<int:resena_id>/quitar", methods=["POST"])
+def dueno_foto_quitar(resena_id):
+    """El dueño elimina la foto reportada (mantiene el texto de la reseña)."""
+    if not _es_dueno():
+        return redirect(url_for("login"))
+    db.quitar_foto_resena(resena_id)
+    return redirect(url_for("dueno"))
+
+
+@app.route("/dueno/foto/<int:resena_id>/mantener", methods=["POST"])
+def dueno_foto_mantener(resena_id):
+    """El dueño decide dejar la foto (la reseña era legítima)."""
+    if not _es_dueno():
+        return redirect(url_for("login"))
+    db.mantener_foto_resena(resena_id)
     return redirect(url_for("dueno"))
 
 
@@ -963,6 +992,22 @@ def responder_resena(resena_id):
     respuesta = (request.form.get("respuesta") or "").strip()
     db.responder_resena(session["tienda_id"], resena_id, respuesta)
     return redirect(url_for("ajustes"))
+
+
+@app.route("/resena/<int:resena_id>/reportar-foto", methods=["POST"])
+@login_requerido
+def reportar_foto(resena_id):
+    """El carnicero avisa al dueño de una foto de reseña (no la borra: la revisa
+    el dueño). Si hay chat del dueño configurado, se le avisa por Telegram."""
+    r = db.reportar_foto_resena(session["tienda_id"], resena_id)
+    if r and config.OWNER_CHAT_ID:
+        notify.enviar_mensaje(
+            config.OWNER_CHAT_ID,
+            "🚩 %s ha reportado una foto de reseña (%s★). Revísala en el panel del dueño." % (
+                r["tienda"], r["estrellas"]),
+            parse_mode=None,
+        )
+    return redirect(url_for("ajustes", reportada=1))
 
 
 @app.route("/ajustes/fidelidad", methods=["POST"])

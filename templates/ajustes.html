@@ -9,6 +9,7 @@
 {% if guardado %}<p class="banner">✅ Guardado.</p>{% endif %}
 {% if request.args.get('err') == 'pass' %}<p class="error">La contraseña actual no es correcta.</p>{% endif %}
 {% if request.args.get('err') == 'corta' %}<p class="error">La nueva contraseña es demasiado corta.</p>{% endif %}
+{% if request.args.get('reportada') %}<p class="banner">🚩 Foto enviada al administrador. La revisará y decidirá.</p>{% endif %}
 
 <!-- Datos de la tienda -->
 <div class="section-head sub"><h2>🏪 Datos de la carnicería</h2></div>
@@ -185,6 +186,18 @@ es obligatorio, salvo que eximas a un cliente de confianza (entonces pagará en 
                 <span class="prod-nombre">{{ '★' * r.estrellas }}{{ '☆' * (5 - r.estrellas) }}</span>
             </div>
             {% if r.comentario %}<p class="ayuda">"{{ r.comentario }}"</p>{% endif %}
+            {% if r.tiene_foto %}
+                <img src="{{ url_for('resena_foto', resena_id=r.id) }}" alt="Foto de la reseña"
+                     style="width:100%;max-height:200px;object-fit:cover;border-radius:12px;margin:6px 0;">
+                {% if r.foto_reportada %}
+                    <p class="ayuda" style="color:#b26a00;">🚩 Foto enviada al administrador para revisar.</p>
+                {% else %}
+                    <form method="post" action="{{ url_for('reportar_foto', resena_id=r.id) }}"
+                          onsubmit="return confirm('¿Avisar al administrador de esta foto? La revisará y decidirá si se quita. Tú no puedes borrarla directamente.');">
+                        <button type="submit" class="btn-quitar" style="width:100%;">🚩 Avisar al administrador de esta foto</button>
+                    </form>
+                {% endif %}
+            {% endif %}
             {% if r.respuesta %}
                 <p class="banner">↩️ Tu respuesta: {{ r.respuesta }}</p>
             {% endif %}

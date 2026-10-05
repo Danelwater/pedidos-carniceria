@@ -49,6 +49,10 @@ VAPID_SUBJECT = _env("VAPID_SUBJECT", "mailto:danelconde@gmail.com")
 def push_habilitado():
     return bool(VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY)
 
+# Chat de Telegram del dueño: si se pone, se le avisa por el bot cuando un
+# carnicero reporta una foto de reseña (moderación). Opcional.
+OWNER_CHAT_ID = _env("OWNER_CHAT_ID")
+
 # Contraseña para la zona de gestión de descuentos (solo tú, el dueño). Ponla en
 # el hosting como ADMIN_KEY; si está vacía, la zona /gestion queda deshabilitada.
 ADMIN_KEY = _env("ADMIN_KEY")
