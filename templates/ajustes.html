@@ -67,6 +67,33 @@ Pulsa «Usar mi ubicación» (estando en la tienda) o mueve el punto en el mapa.
 pueden pedir aunque esté cerrado, pero solo podrán elegir hora de recogida dentro
 del horario. Deja un día en blanco si cierras.</p>
 <form method="post" action="{{ url_for('guardar_horario') }}" class="oferta-form">
+    <!-- Aplicar un horario a varios días de golpe -->
+    <div class="card" style="padding:16px 18px;margin-bottom:14px;background:var(--panel2,#faf7f5);">
+        <div class="prod-cabecera" style="margin-bottom:8px;"><span class="prod-nombre">⚡ Aplicar a varios días</span></div>
+        <label style="font-size:.9rem;">Mañana</label>
+        <div class="campo-fila">
+            <input type="time" id="qa_m_ini"><span style="align-self:center;">a</span><input type="time" id="qa_m_fin">
+        </div>
+        <label style="font-size:.9rem;">Tarde</label>
+        <div class="campo-fila">
+            <input type="time" id="qa_t_ini"><span style="align-self:center;">a</span><input type="time" id="qa_t_fin">
+        </div>
+        <p class="ayuda" style="margin:10px 0 4px;">¿A qué días?</p>
+        <div id="qaDias" style="display:flex;flex-wrap:wrap;gap:6px;">
+            {% for et in ['L','M','X','J','V','S','D'] %}
+            <label style="border:1px solid var(--borde);border-radius:10px;padding:8px 12px;font-weight:700;cursor:pointer;">
+                <input type="checkbox" class="qa-dia" value="{{ loop.index0 }}" style="margin-right:4px;">{{ et }}
+            </label>
+            {% endfor %}
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
+            <button type="button" class="btn-guardar" onclick="qaSel([0,1,2,3,4,5,6])">Todos</button>
+            <button type="button" class="btn-guardar" onclick="qaSel([0,1,2,3,4])">Laborables</button>
+            <button type="button" class="btn-guardar" onclick="qaSel([5,6])">Fin de semana</button>
+            <button type="button" class="btn-guardar" onclick="qaSel([])">Ninguno</button>
+        </div>
+        <button type="button" class="btn-enviar" style="margin-top:10px;" onclick="qaAplicar()">Aplicar a los días elegidos</button>
+    </div>
     <ul class="cards">
     {% for i, nombre in dias %}
         {% set franjas = horario.get(i|string) or [] %}
@@ -93,6 +120,25 @@ del horario. Deja un día en blanco si cierras.</p>
     </ul>
     <button type="submit" class="btn-enviar">Guardar horario</button>
 </form>
+<script>
+  function qaSel(dias){
+    document.querySelectorAll('.qa-dia').forEach(function(c){
+      c.checked = dias.indexOf(parseInt(c.value,10)) !== -1;
+    });
+  }
+  function qaAplicar(){
+    var mi=document.getElementById('qa_m_ini').value, mf=document.getElementById('qa_m_fin').value,
+        ti=document.getElementById('qa_t_ini').value, tf=document.getElementById('qa_t_fin').value;
+    var elegidos=[];
+    document.querySelectorAll('.qa-dia:checked').forEach(function(c){ elegidos.push(c.value); });
+    if(!elegidos.length){ alert('Elige al menos un día (o pulsa Todos / Laborables / Fin de semana).'); return; }
+    function set(name,v){ var el=document.getElementsByName(name)[0]; if(el) el.value=v; }
+    elegidos.forEach(function(d){
+      set('d'+d+'_m_ini',mi); set('d'+d+'_m_fin',mf);
+      set('d'+d+'_t_ini',ti); set('d'+d+'_t_fin',tf);
+    });
+  }
+</script>
 
 <!-- Fidelidad -->
 <div class="section-head sub"><h2>⭐ Tarjeta de fidelidad</h2></div>
