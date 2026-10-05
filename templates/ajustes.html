@@ -1,4 +1,8 @@
 {% extends "base.html" %}
+{% block extrahead %}
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>#mapaset{width:100%;height:260px;border-radius:14px;border:1px solid var(--borde);overflow:hidden;margin-top:10px}</style>
+{% endblock %}
 {% block content %}
 
 <div class="section-head"><h1>Ajustes</h1></div>
@@ -26,6 +30,21 @@
         {{ '🖼️ Cambiar foto de portada' if tiene_portada else '🖼️ Añadir foto de portada' }}
         <input type="file" name="portada" accept="image/*" style="display:none;" onchange="this.form.submit()">
     </label>
+</form>
+
+<!-- Ubicación en el mapa -->
+<div class="section-head sub"><h2>📍 Ubicación en el mapa</h2></div>
+<p class="ayuda">Pon tu carnicería en el mapa para que los clientes te encuentren.
+Pulsa «Usar mi ubicación» (estando en la tienda) o mueve el punto en el mapa.</p>
+<form method="post" action="{{ url_for('guardar_ubicacion') }}" class="oferta-form" id="formUbic">
+    <input type="hidden" name="lat" id="lat" value="{{ tienda.lat if tienda.lat is not none else '' }}">
+    <input type="hidden" name="lng" id="lng" value="{{ tienda.lng if tienda.lng is not none else '' }}">
+    <button type="button" class="btn-guardar" id="btnGeo" style="width:100%;">📡 Usar mi ubicación actual</button>
+    <div id="mapaset"></div>
+    <p class="ayuda" id="ubicTxt">
+        {% if tienda.lat is not none %}Ubicación guardada ✅{% else %}Sin ubicación todavía.{% endif %}
+    </p>
+    <button type="submit" class="btn-enviar">Guardar ubicación</button>
 </form>
 
 <!-- Tiempo estimado de preparación -->
@@ -202,5 +221,33 @@ confirmarlo escribiendo el nombre y aceptando dos avisos, para que no pase sin q
    onclick="return confirm('¿Quieres ir a la pantalla para eliminar tu carnicería?');">
     🗑️ Eliminar mi carnicería
 </a>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+(function(){
+  var latEl=document.getElementById('lat'), lngEl=document.getElementById('lng'),
+      txt=document.getElementById('ubicTxt');
+  var hasLoc = latEl.value && lngEl.value;
+  var start = hasLoc ? [parseFloat(latEl.value), parseFloat(lngEl.value)] : [40.4168, -3.7038];
+  var map = L.map('mapaset').setView(start, hasLoc ? 16 : 5);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+  var marker = L.marker(start, {draggable:true}).addTo(map);
+  function set(lat,lng){
+    latEl.value = lat.toFixed(6); lngEl.value = lng.toFixed(6);
+    marker.setLatLng([lat,lng]); txt.textContent = 'Punto elegido ✅ (guarda para aplicar)';
+  }
+  marker.on('dragend', function(e){ var p=e.target.getLatLng(); set(p.lat,p.lng); });
+  map.on('click', function(e){ set(e.latlng.lat, e.latlng.lng); });
+  document.getElementById('btnGeo').addEventListener('click', function(){
+    if(!navigator.geolocation){ txt.textContent='Tu navegador no da la ubicación.'; return; }
+    txt.textContent='Buscando tu ubicación...';
+    navigator.geolocation.getCurrentPosition(function(pos){
+      var la=pos.coords.latitude, ln=pos.coords.longitude;
+      map.setView([la,ln],16); set(la,ln);
+    }, function(){ txt.textContent='No se pudo obtener la ubicación (permiso denegado).'; });
+  });
+  setTimeout(function(){ map.invalidateSize(); }, 300);
+})();
+</script>
 
 {% endblock %}

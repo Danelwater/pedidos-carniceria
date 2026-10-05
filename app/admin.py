@@ -11,7 +11,7 @@ from flask import (
     Flask, redirect, render_template, request, session, url_for
 )
 
-from . import config, db, notify
+from . import config, db, notify, push
 
 app = Flask(__name__, template_folder="../templates", static_folder="../static")
 app.secret_key = config.SECRET_KEY
@@ -195,6 +195,49 @@ def buscar():
     )
 
 
+@app.route("/push/clave")
+def push_clave():
+    """Clave pública VAPID para que el navegador se suscriba (o vacío si está off)."""
+    return {"key": config.VAPID_PUBLIC_KEY if config.push_habilitado() else ""}
+
+
+@app.route("/push/suscribir", methods=["POST"])
+@comprador_requerido
+def push_suscribir():
+    d = request.get_json(silent=True) or {}
+    keys = d.get("keys") or {}
+    endpoint = d.get("endpoint")
+    if endpoint and keys.get("p256dh") and keys.get("auth"):
+        db.guardar_push_sub(_web_id(), endpoint, keys["p256dh"], keys["auth"])
+        return {"ok": True}
+    return {"ok": False}, 400
+
+
+@app.route("/push/baja", methods=["POST"])
+@comprador_requerido
+def push_baja():
+    d = request.get_json(silent=True) or {}
+    if d.get("endpoint"):
+        db.borrar_push_sub(d["endpoint"])
+    return {"ok": True}
+
+
+@app.route("/comprador/mapa")
+@comprador_requerido
+def mapa():
+    """Mapa con todas las carnicerías que tienen ubicación."""
+    import json as _json
+    tiendas = db.tiendas_para_mapa()
+    return render_template(
+        "mapa.html",
+        tiendas=tiendas,
+        tiendas_json=_json.dumps([{
+            "id": t["id"], "nombre": t["nombre"], "dir": t["direccion"],
+            "lat": t["lat"], "lng": t["lng"], "abierta": t["abierta"],
+        } for t in tiendas]),
+    )
+
+
 @app.route("/c/<int:tid>")
 @comprador_requerido
 def tienda_publica(tid):
@@ -247,8 +290,27 @@ def valorar_web(tid):
     estrellas = request.form.get("estrellas", type=int)
     comentario = request.form.get("comentario")
     if estrellas and 1 <= estrellas <= 5 and db.get_tienda(tid):
-        db.guardar_resena(tid, _web_id(), estrellas, comentario)
+        res = _imagen_a_base64(request.files.get("foto"), max_px=900)
+        foto = ("data:%s;base64,%s" % (res[1], res[0])) if res else None
+        db.guardar_resena(tid, _web_id(), estrellas, comentario, foto=foto)
     return redirect(url_for("tienda_publica", tid=tid))
+
+
+@app.route("/resena/<int:resena_id>/foto")
+def resena_foto(resena_id):
+    import base64
+    from flask import Response
+    datos = db.get_resena_foto(resena_id)
+    if not datos:
+        return redirect(url_for("static", filename="icon-192-v2.png"))
+    # Guardada como data URI: separamos mime y base64.
+    try:
+        cab, b64 = datos.split(",", 1)
+        mime = cab.split(";")[0].replace("data:", "") or "image/jpeg"
+    except ValueError:
+        mime, b64 = "image/jpeg", datos
+    return Response(base64.b64decode(b64), mimetype=mime,
+                    headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.route("/c/repetir/<int:pedido_id>", methods=["POST"])
@@ -298,6 +360,16 @@ def agregar_carrito(tid):
             })
             session["carrito"] = car
             db.sincronizar_reservas(tid, _web_id(), car["lineas"], firme=1 if premium else 0)
+            # Si queda poco de este producto, avisa a otros que lo tienen en su carrito.
+            if prod["stock_kg"] - ya - cant <= 1.5:
+                otros = db.web_ids_con_producto(tid, pid, _web_id())
+                if otros:
+                    push.notificar_varios(
+                        otros, "⏳ ¡Se está agotando!",
+                        "Queda poco de %s en %s, que tienes en el carrito. ¡Date prisa!" % (
+                            prod["nombre"], tienda["nombre"]),
+                        url="/c/%s" % tid,
+                    )
     return redirect(url_for("tienda_publica", tid=tid))
 
 
@@ -628,6 +700,11 @@ def marcar_listo(pedido_id):
             p["cliente"], p["producto_nombre"], p["cantidad_kg"], tienda["nombre"]
         )
         notify.enviar_mensaje(p["chat_id"], texto)
+        push.notificar_web_id(
+            p["chat_id"], "✅ Pedido listo",
+            "Tu pedido en %s ya está listo para recoger." % tienda["nombre"],
+            url="/c/pedidos",
+        )
     return redirect(url_for("panel"))
 
 
@@ -904,6 +981,14 @@ def guardar_premium_desc():
     return redirect(url_for("ajustes", ok=1))
 
 
+@app.route("/ajustes/ubicacion", methods=["POST"])
+@login_requerido
+def guardar_ubicacion():
+    db.set_ubicacion(session["tienda_id"],
+                     request.form.get("lat"), request.form.get("lng"))
+    return redirect(url_for("ajustes", ok=1))
+
+
 @app.route("/ajustes/exento", methods=["POST"])
 @login_requerido
 def cambiar_exento():
@@ -956,8 +1041,13 @@ def _difundir(tid, texto, expira_en):
     tienda = _tienda_actual()
     db.guardar_oferta(tid, texto, expira_en)
     mensaje = f"📣 {tienda['nombre'].upper()}\n\n{texto}"
-    chat_ids = db.get_seguidores_ids(tid)   # llega a quienes SIGUEN la tienda
+    chat_ids = db.get_seguidores_ids(tid)   # llega a quienes SIGUEN la tienda (Telegram)
     enviados = sum(1 for cid in chat_ids if notify.enviar_mensaje(cid, mensaje, parse_mode=None))
+    # Push a los clientes de la app que han pedido en esta tienda.
+    push.notificar_varios(
+        db.web_ids_clientes_de_tienda(tid),
+        "📣 Oferta en %s" % tienda["nombre"], texto, url="/c/%s" % tid,
+    )
     return enviados, len(chat_ids)
 
 

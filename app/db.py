@@ -230,6 +230,25 @@ def _migraciones(conn):
     # % de descuento extra para clientes premium, por tienda (0 = sin descuento).
     if not _columna_existe(conn, "tiendas", "premium_desc"):
         conn.execute("ALTER TABLE tiendas ADD COLUMN premium_desc REAL NOT NULL DEFAULT 0")
+    # Foto opcional en la reseña del cliente.
+    if not _columna_existe(conn, "resenas", "foto"):
+        conn.execute("ALTER TABLE resenas ADD COLUMN foto TEXT")
+    # Ubicación de la tienda para el mapa (latitud/longitud).
+    if not _columna_existe(conn, "tiendas", "lat"):
+        conn.execute("ALTER TABLE tiendas ADD COLUMN lat REAL")
+    if not _columna_existe(conn, "tiendas", "lng"):
+        conn.execute("ALTER TABLE tiendas ADD COLUMN lng REAL")
+    # Suscripciones a notificaciones push del navegador (PWA).
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS push_subs (
+               web_id     TEXT NOT NULL,
+               endpoint   TEXT NOT NULL,
+               p256dh     TEXT NOT NULL,
+               auth       TEXT NOT NULL,
+               created_at TEXT NOT NULL,
+               PRIMARY KEY (endpoint)
+           )"""
+    )
     # Reservas de carrito (para mostrar "X kg en tu carrito" / "en carrito de
     # otros"). Caducan solas para no bloquear el stock si el cliente no confirma.
     # 'firme'=1 son reservas de premium que SÍ bloquean el stock a los demás.
@@ -774,6 +793,95 @@ def set_premium_desc(tienda_id, pct):
         conn.close()
 
 
+def set_ubicacion(tienda_id, lat, lng):
+    """Guarda la ubicación (lat/lng) de la tienda para el mapa. Valores fuera de
+    rango se ignoran (quedan sin ubicación)."""
+    try:
+        lat = float(lat); lng = float(lng)
+        if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            return
+    except (TypeError, ValueError):
+        return
+    conn = _connect()
+    try:
+        conn.execute("UPDATE tiendas SET lat = ?, lng = ? WHERE id = ?", (lat, lng, tienda_id))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def tiendas_para_mapa():
+    """Tiendas activas CON ubicación, para pintarlas en el mapa."""
+    owner = _owner_email()
+    excl = " AND LOWER(email) != ?" if owner else ""
+    p = (owner,) if owner else ()
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            "SELECT id, nombre, direccion, lat, lng, abierta FROM tiendas "
+            "WHERE activa = 1 AND lat IS NOT NULL AND lng IS NOT NULL" + excl,
+            p,
+        ).fetchall()
+    finally:
+        conn.close()
+    return [dict(r) for r in rows]
+
+
+# ---------------------------------------------- notificaciones push (PWA) ---
+
+def guardar_push_sub(web_id, endpoint, p256dh, auth):
+    conn = _connect()
+    try:
+        conn.execute(
+            """INSERT INTO push_subs (web_id, endpoint, p256dh, auth, created_at)
+               VALUES (?, ?, ?, ?, ?)
+               ON CONFLICT(endpoint) DO UPDATE SET
+                   web_id = excluded.web_id, p256dh = excluded.p256dh, auth = excluded.auth""",
+            (str(web_id), endpoint, p256dh, auth, _now()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def borrar_push_sub(endpoint):
+    conn = _connect()
+    try:
+        conn.execute("DELETE FROM push_subs WHERE endpoint = ?", (endpoint,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_push_subs(web_id):
+    """Suscripciones push de un comprador (puede tener varias: móvil, PC...)."""
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            "SELECT endpoint, p256dh, auth FROM push_subs WHERE web_id = ?", (str(web_id),)
+        ).fetchall()
+    finally:
+        conn.close()
+    return [dict(r) for r in rows]
+
+
+def get_push_subs_de_varios(web_ids):
+    """Suscripciones push de una lista de web_ids (para avisar a varios a la vez)."""
+    ids = [str(w) for w in web_ids if w]
+    if not ids:
+        return []
+    marcas = ",".join(["?"] * len(ids))
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            "SELECT web_id, endpoint, p256dh, auth FROM push_subs WHERE web_id IN (%s)" % marcas,
+            ids,
+        ).fetchall()
+    finally:
+        conn.close()
+    return [dict(r) for r in rows]
+
+
 # ------------------------------------------------ estadísticas del dueño ---
 
 def _owner_email():
@@ -1030,6 +1138,36 @@ def sincronizar_reservas(tienda_id, web_id, lineas, minutos=30, firme=0):
         conn.commit()
     finally:
         conn.close()
+
+
+def web_ids_clientes_de_tienda(tienda_id):
+    """web_ids (compradores de la app) que han pedido alguna vez en esa tienda,
+    para avisarles de ofertas por push."""
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            "SELECT DISTINCT chat_id FROM pedidos WHERE tienda_id = ? AND chat_id LIKE 'user-%'",
+            (tienda_id,),
+        ).fetchall()
+    finally:
+        conn.close()
+    return [r["chat_id"] for r in rows]
+
+
+def web_ids_con_producto(tienda_id, producto_id, excluir_web_id):
+    """web_ids de OTROS clientes que tienen ese producto reservado en su carrito
+    (no caducado). Para avisarles de que se está agotando."""
+    ahora = _now()
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            """SELECT DISTINCT web_id FROM reservas
+               WHERE tienda_id = ? AND producto_id = ? AND web_id != ? AND expira_en >= ?""",
+            (tienda_id, producto_id, str(excluir_web_id), ahora),
+        ).fetchall()
+    finally:
+        conn.close()
+    return [r["web_id"] for r in rows]
 
 
 def reservas_firmes_de_otros(tienda_id, web_id):
@@ -1803,20 +1941,31 @@ def ultima_oferta(tienda_id):
 
 # ----------------------------------------------------------------- reseñas ---
 
-def guardar_resena(tienda_id, chat_id, estrellas, comentario=None):
-    """Guarda/actualiza la valoración (1-5) y un comentario opcional."""
+def guardar_resena(tienda_id, chat_id, estrellas, comentario=None, foto=None):
+    """Guarda/actualiza la valoración (1-5), un comentario y una foto opcionales.
+    Si foto es None se conserva la que hubiera (no se borra al reeditar texto)."""
     estrellas = max(1, min(5, int(estrellas)))
     comentario = (comentario or "").strip() or None
     conn = _connect()
     try:
-        conn.execute(
-            """INSERT INTO resenas (tienda_id, chat_id, estrellas, comentario, created_at)
-               VALUES (?, ?, ?, ?, ?)
-               ON CONFLICT(tienda_id, chat_id) DO UPDATE SET
-                   estrellas = excluded.estrellas, comentario = excluded.comentario,
-                   created_at = excluded.created_at""",
-            (tienda_id, str(chat_id), estrellas, comentario, _now()),
-        )
+        if foto is None:
+            conn.execute(
+                """INSERT INTO resenas (tienda_id, chat_id, estrellas, comentario, created_at)
+                   VALUES (?, ?, ?, ?, ?)
+                   ON CONFLICT(tienda_id, chat_id) DO UPDATE SET
+                       estrellas = excluded.estrellas, comentario = excluded.comentario,
+                       created_at = excluded.created_at""",
+                (tienda_id, str(chat_id), estrellas, comentario, _now()),
+            )
+        else:
+            conn.execute(
+                """INSERT INTO resenas (tienda_id, chat_id, estrellas, comentario, foto, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(tienda_id, chat_id) DO UPDATE SET
+                       estrellas = excluded.estrellas, comentario = excluded.comentario,
+                       foto = excluded.foto, created_at = excluded.created_at""",
+                (tienda_id, str(chat_id), estrellas, comentario, foto, _now()),
+            )
         conn.commit()
     finally:
         conn.close()
@@ -1824,11 +1973,13 @@ def guardar_resena(tienda_id, chat_id, estrellas, comentario=None):
 
 def get_resenas(tienda_id, limite=20):
     """Reseñas con comentario de una tienda, de la más reciente a la más antigua.
-    Incluye la respuesta del carnicero si la hay."""
+    Incluye la respuesta del carnicero y si tiene foto (no los datos, solo el id)."""
     conn = _connect()
     try:
         rows = conn.execute(
-            """SELECT id, estrellas, comentario, respuesta, created_at FROM resenas
+            """SELECT id, estrellas, comentario, respuesta, created_at,
+                      (foto IS NOT NULL) AS tiene_foto
+               FROM resenas
                WHERE tienda_id = ? AND comentario IS NOT NULL
                ORDER BY id DESC LIMIT ?""",
             (tienda_id, limite),
@@ -1836,6 +1987,17 @@ def get_resenas(tienda_id, limite=20):
     finally:
         conn.close()
     return [dict(r) for r in rows]
+
+
+def get_resena_foto(resena_id):
+    conn = _connect()
+    try:
+        row = conn.execute(
+            "SELECT foto FROM resenas WHERE id = ?", (resena_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+    return row["foto"] if row and row["foto"] else None
 
 
 def responder_resena(tienda_id, resena_id, respuesta):

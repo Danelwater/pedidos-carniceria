@@ -39,6 +39,16 @@ MENSUALIDAD = float(os.getenv("MENSUALIDAD", "20"))
 # Precio del servicio premium para compradores (tipo Glovo). Pago SIMULADO.
 PREMIUM_PRECIO = float(os.getenv("PREMIUM_PRECIO", "5"))
 
+# Notificaciones push del navegador (PWA). Claves VAPID: se generan una vez con
+# scripts/generar_vapid.py y se ponen en el hosting. Si faltan, el push queda
+# desactivado (la app funciona igual, solo que no manda notificaciones web).
+VAPID_PUBLIC_KEY = _env("VAPID_PUBLIC_KEY")
+VAPID_PRIVATE_KEY = _env("VAPID_PRIVATE_KEY")
+VAPID_SUBJECT = _env("VAPID_SUBJECT", "mailto:danelconde@gmail.com")
+
+def push_habilitado():
+    return bool(VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY)
+
 # Contraseña para la zona de gestión de descuentos (solo tú, el dueño). Ponla en
 # el hosting como ADMIN_KEY; si está vacía, la zona /gestion queda deshabilitada.
 ADMIN_KEY = _env("ADMIN_KEY")

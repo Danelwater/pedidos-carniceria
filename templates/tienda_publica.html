@@ -110,6 +110,10 @@
         <li class="card"><div class="card-body">
             <div class="cliente">{{ '⭐' * r.estrellas }}</div>
             <div class="meta">{{ r.comentario }}</div>
+            {% if r.tiene_foto %}
+                <img src="{{ url_for('resena_foto', resena_id=r.id) }}" alt="Foto de la reseña"
+                     style="margin-top:8px;width:100%;max-height:220px;object-fit:cover;border-radius:12px;">
+            {% endif %}
             {% if r.respuesta %}
                 <div class="meta" style="margin-top:6px;color:var(--rojo);">↩️ {{ tienda.nombre }}: {{ r.respuesta }}</div>
             {% endif %}
@@ -122,7 +126,7 @@
 
 <details class="nuevo">
     <summary>✍️ Valorar esta carnicería</summary>
-    <form method="post" action="{{ url_for('valorar_web', tid=tienda.id) }}" class="nuevo-form">
+    <form method="post" action="{{ url_for('valorar_web', tid=tienda.id) }}" class="nuevo-form" enctype="multipart/form-data">
         <label>¿Cuántas estrellas?
             <select name="estrellas" required>
                 <option value="5">⭐⭐⭐⭐⭐ (5)</option>
@@ -132,7 +136,13 @@
                 <option value="1">⭐ (1)</option>
             </select>
         </label>
-        <textarea name="comentario" rows="2" placeholder="Deja tu comentario (opcional)"></textarea>
+        <textarea name="comentario" rows="2" placeholder="Qué tal el producto, el trato, el local..."></textarea>
+        <label class="btn-guardar" style="cursor:pointer;display:block;text-align:center;">
+            📷 Añadir foto (opcional)
+            <input type="file" name="foto" accept="image/*" style="display:none;"
+                   onchange="this.closest('label').querySelector('span').textContent = this.files[0] ? '✅ Foto lista' : '';">
+            <span style="display:block;font-size:.85rem;color:var(--rojo);"></span>
+        </label>
         <button type="submit" class="btn-enviar">Enviar valoración</button>
     </form>
 </details>

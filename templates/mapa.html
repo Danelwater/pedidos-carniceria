@@ -1,0 +1,44 @@
+{% extends "base_cliente.html" %}
+{% set tab = 'tiendas' %}
+{% block extrahead %}
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  #mapa { width:100%; height:62vh; border-radius:16px; border:1px solid var(--borde); overflow:hidden; }
+  .leaflet-popup-content { font-size:15px; }
+  .leaflet-popup-content a { color:var(--rojo); font-weight:700; text-decoration:none; }
+</style>
+{% endblock %}
+{% block content %}
+
+<div class="section-head"><h1>🗺️ Mapa de carnicerías</h1></div>
+
+{% if tiendas %}
+    <div id="mapa"></div>
+    <p class="ayuda">Toca un marcador para ver la carnicería y entrar a pedir.</p>
+{% else %}
+    <p class="empty">Todavía ninguna carnicería ha puesto su ubicación en el mapa.</p>
+    <a href="{{ url_for('comprador') }}" class="btn-enviar" style="display:block;text-align:center;text-decoration:none;">Ver lista de carnicerías</a>
+{% endif %}
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+  var tiendas = {{ tiendas_json | safe }};
+  if (tiendas.length) {
+    var map = L.map('mapa');
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19, attribution: '© OpenStreetMap'
+    }).addTo(map);
+    var grupo = [];
+    tiendas.forEach(function (t) {
+      var m = L.marker([t.lat, t.lng]).addTo(map);
+      var estado = t.abierta ? '🟢 Abierta' : '🔴 Cerrada';
+      m.bindPopup('<b>' + t.nombre + '</b><br>' + estado + '<br>' +
+        (t.dir || '') + '<br><a href="/c/' + t.id + '">Ver y pedir →</a>');
+      grupo.push([t.lat, t.lng]);
+    });
+    if (grupo.length === 1) { map.setView(grupo[0], 15); }
+    else { map.fitBounds(grupo, { padding: [40, 40] }); }
+  }
+</script>
+
+{% endblock %}

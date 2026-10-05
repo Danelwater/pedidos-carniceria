@@ -38,6 +38,18 @@
         El comprobante en papel te lo dan en la tienda si lo quieres.</div>
 </div>
 
+<div class="section-head sub"><h2>Pedir otra vez este producto</h2></div>
+<form method="post" action="{{ url_for('agregar_carrito', tid=tienda.id) }}" class="oferta-form">
+    <input type="hidden" name="producto_id" value="{{ pedido.producto_id }}">
+    <p class="ayuda">{{ pedido.producto_nombre }} — elige cuántos kilos quieres y se añade a tu carrito.</p>
+    <div class="campo-fila">
+        <input type="text" inputmode="decimal" name="cantidad"
+               value="{{ '%g'|format(pedido.cantidad_kg) }}" placeholder="kg (ej. 0,5)"
+               style="flex:1;border:1px solid var(--borde);border-radius:12px;padding:14px;font-size:1.05rem;">
+        <button type="submit" class="btn-enviar" style="padding:0 20px;min-height:52px;">🛒 Añadir</button>
+    </div>
+</form>
+
 <a href="{{ url_for('mis_pedidos') }}" class="auth-alt" style="display:block;text-align:center;">← Mis pedidos</a>
 
 {% endblock %}
