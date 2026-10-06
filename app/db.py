@@ -16,6 +16,7 @@ import json
 import os
 import secrets
 import sqlite3
+import threading
 from datetime import datetime, timedelta, timezone
 
 from werkzeug.security import check_password_hash
@@ -92,16 +93,41 @@ class _PgCursor:
 
 
 class _PgConn:
-    """Emula la API mínima de una conexión sqlite3 sobre psycopg2."""
-    def __init__(self, dsn):
+    """Emula la API mínima de una conexión sqlite3 sobre psycopg2, pero REUTILIZA
+    la conexión (no se reconecta en cada consulta). Si la conexión se ha caído
+    (inactividad, reinicio), se vuelve a abrir y se reintenta una vez. Así cada
+    clic no paga el coste de un saludo TLS nuevo con Supabase."""
+    def __init__(self):
         import psycopg2
         import psycopg2.extras
+        self._psycopg2 = psycopg2
         self._extras = psycopg2.extras
-        self._c = psycopg2.connect(dsn, sslmode="require")
-    def execute(self, sql, params=()):
+        self._c = None
+        self._abrir()
+    def _abrir(self):
+        self._c = self._psycopg2.connect(config.DATABASE_URL, sslmode="require")
+    def vivo(self):
+        try:
+            return self._c is not None and self._c.closed == 0
+        except Exception:  # noqa: BLE001
+            return False
+    def _reabrir(self):
+        try:
+            self._c.close()
+        except Exception:  # noqa: BLE001
+            pass
+        self._abrir()
+    def _run(self, sql, params):
         cur = self._c.cursor(cursor_factory=self._extras.RealDictCursor)
         cur.execute(_q(sql), params)
         return _PgCursor(cur)
+    def execute(self, sql, params=()):
+        try:
+            return self._run(sql, params)
+        except (self._psycopg2.OperationalError, self._psycopg2.InterfaceError):
+            # La conexión estaba caída: reabrimos y reintentamos una vez.
+            self._reabrir()
+            return self._run(sql, params)
     def executemany(self, sql, seq):
         cur = self._c.cursor()
         cur.executemany(_q(sql), list(seq))
@@ -115,12 +141,25 @@ class _PgConn:
     def rollback(self):
         self._c.rollback()
     def close(self):
-        self._c.close()
+        # NO cerramos la conexión: la reutilizamos. Solo limpiamos la transacción
+        # para que la siguiente operación empiece limpia.
+        try:
+            self._c.rollback()
+        except Exception:  # noqa: BLE001
+            self._reabrir()
+
+
+# Conexión persistente por hilo (web, bot, programador tienen la suya).
+_tls = threading.local()
 
 
 def _connect():
     if USE_PG:
-        return _PgConn(config.DATABASE_URL)
+        c = getattr(_tls, "conn", None)
+        if c is None or not c.vivo():
+            c = _PgConn()
+            _tls.conn = c
+        return c
     conn = sqlite3.connect(config.DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
@@ -322,7 +361,16 @@ def _respaldar_bd_antigua_si_hace_falta():
         os.replace(config.DB_PATH, destino)
 
 
+_db_lista = False
+
+
 def init_db():
+    # El esquema y las migraciones solo hace falta prepararlos UNA vez por proceso.
+    # Varias rutas llaman a init_db() por si acaso; con este guardia esas llamadas
+    # repetidas no cuestan nada (antes recreaban todo el esquema en cada clic).
+    global _db_lista
+    if _db_lista:
+        return
     _respaldar_bd_antigua_si_hace_falta()
     conn = _connect()
     try:
@@ -472,6 +520,7 @@ def init_db():
                     [(tid, n, p, s) for (n, p, s) in t["productos"]],
                 )
         conn.commit()
+        _db_lista = True
     finally:
         conn.close()
 
