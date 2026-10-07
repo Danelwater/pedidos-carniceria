@@ -32,6 +32,7 @@
             <p class="auth-alt">¿Ya tienes cuenta? <a href="{{ url_for('comprador_entrar') }}">Entrar</a></p>
         {% else %}
             <h1>Entrar como comprador</h1>
+            {% if request.args.get('crear') %}<p class="banner">Para pedir, valorar o pagar necesitas una cuenta (es gratis). Estabas mirando como invitado.</p>{% endif %}
             {% if error %}<p class="error">{{ error }}</p>{% endif %}
             <form method="post" action="{{ url_for('comprador_entrar') }}" class="auth-form">
                 <label>Email
@@ -48,6 +49,7 @@
             </form>
             <p class="auth-alt">¿No tienes cuenta? <a href="{{ url_for('comprador_registro') }}">Crear cuenta</a></p>
             <p class="auth-alt">¿Olvidaste la contraseña? <a href="{{ url_for('recuperar_correo') }}">Recupérala por correo</a></p>
+            <p class="auth-alt">👀 <a href="{{ url_for('entrar_invitado') }}">Solo quiero mirar (sin cuenta)</a></p>
         {% endif %}
         <p class="auth-alt"><a href="{{ url_for('inicio') }}">← Volver</a></p>
     </main>

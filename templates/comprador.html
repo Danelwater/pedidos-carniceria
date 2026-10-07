@@ -6,11 +6,13 @@
 
 <a href="{{ url_for('buscar') }}" class="buscar-boton">🔎 ¿Dónde está más barato un producto?</a>
 <a href="{{ url_for('mapa') }}" class="buscar-boton">🗺️ Ver el mapa de carnicerías</a>
+{% if not invitado %}
 <a href="{{ url_for('premium') }}" class="buscar-boton" style="color:#b8860b;">
     {% if comprador.premium %}⭐ Eres premium — ver ventajas{% else %}⭐ Hazte premium (descuentos y prioridad){% endif %}
 </a>
 <button type="button" class="buscar-boton" style="width:100%;border:1px solid var(--borde);background:#fff;cursor:pointer;"
         onclick="activarAvisos(this)">🔔 Activar avisos (pedido listo, ofertas...)</button>
+{% endif %}
 
 {% if tiendas %}
     <ul class="cards">

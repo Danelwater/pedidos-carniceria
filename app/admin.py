@@ -4,7 +4,7 @@ Cada carnicero se registra (con un código de licencia), inicia sesión y solo v
 y gestiona SU tienda: pedidos, catálogo y oferta del día.
 """
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 
 from flask import (
@@ -15,11 +15,23 @@ from . import config, db, mail, notify, push
 
 app = Flask(__name__, template_folder="../templates", static_folder="../static")
 app.secret_key = config.SECRET_KEY
+# La sesión dura 60 días y es "permanente": NO se cierra al cerrar la app/navegador.
+app.permanent_session_lifetime = timedelta(days=60)
 
 
 @app.context_processor
 def _valores_comunes():
-    return {"MENSUALIDAD": config.MENSUALIDAD, "LICENCIA_PRECIO": config.LICENCIA_PRECIO}
+    return {
+        "MENSUALIDAD": config.MENSUALIDAD,
+        "LICENCIA_PRECIO": config.LICENCIA_PRECIO,
+        "invitado": bool(session.get("invitado") and not session.get("comprador_id")),
+    }
+
+
+@app.before_request
+def _sesion_permanente():
+    # Toda sesión activa se marca permanente (cookie con caducidad, no de sesión).
+    session.permanent = True
 
 
 def _numero(valor):
@@ -80,8 +92,22 @@ def inicio():
 # ----------------------------------------------- COMPRADOR (todo en la app) ---
 
 def _web_id():
-    """Identidad del comprador logueado, para enlazar sus pedidos/historial."""
-    return "user-%s" % session["comprador_id"]
+    """Identidad del comprador logueado, para enlazar sus pedidos/historial.
+    El invitado (modo solo mirar) no tiene identidad real."""
+    cid = session.get("comprador_id")
+    return "user-%s" % cid if cid else "invitado"
+
+
+def _es_invitado():
+    return bool(session.get("invitado") and not session.get("comprador_id"))
+
+
+def _comprador_actual():
+    """Datos del comprador, o un placeholder si es invitado (solo mirar)."""
+    cid = session.get("comprador_id")
+    if cid:
+        return db.get_comprador(cid)
+    return {"nombre": "Invitado", "email": "", "premium": 0}
 
 
 def _carrito():
@@ -89,8 +115,9 @@ def _carrito():
 
 
 def _es_premium():
-    """¿El comprador logueado es premium?"""
-    c = db.get_comprador(session["comprador_id"]) if session.get("comprador_id") else None
+    """¿El comprador logueado es premium? (el invitado nunca)."""
+    cid = session.get("comprador_id")
+    c = db.get_comprador(cid) if cid else None
     return bool(c and c.get("premium"))
 
 
@@ -103,12 +130,36 @@ def _precio_premium(precio_base, tienda, es_prem):
 
 
 def comprador_requerido(f):
+    """Permite navegar: comprador de verdad O invitado (modo solo mirar)."""
     @wraps(f)
     def wrapper(*args, **kwargs):
-        if not session.get("comprador_id"):
+        if not session.get("comprador_id") and not session.get("invitado"):
             return redirect(url_for("comprador_entrar"))
         return f(*args, **kwargs)
     return wrapper
+
+
+def comprador_real(f):
+    """Exige una cuenta de verdad (no invitado) para acciones: pedir, pagar,
+    valorar, suscripciones, perfil... El invitado solo puede mirar."""
+    @wraps(f)
+    def wrapper(*args, **kwargs):
+        if not session.get("comprador_id"):
+            if session.get("invitado"):
+                return redirect(url_for("comprador_entrar", crear=1))
+            return redirect(url_for("comprador_entrar"))
+        return f(*args, **kwargs)
+    return wrapper
+
+
+@app.route("/comprador/invitado")
+def entrar_invitado():
+    """Entra en modo 'solo mirar': ver tiendas, productos y reseñas, sin pedir
+    ni comentar ni pagar. Para revisar la app sin cuenta."""
+    session["invitado"] = True
+    session.pop("comprador_id", None)
+    session.permanent = True
+    return redirect(url_for("comprador"))
 
 
 @app.route("/comprador/registro", methods=["GET", "POST"])
@@ -149,11 +200,12 @@ def comprador_entrar():
 def comprador_salir():
     session.pop("comprador_id", None)
     session.pop("carrito", None)
+    session.pop("invitado", None)
     return redirect(url_for("comprador_entrar"))
 
 
 @app.route("/comprador/perfil")
-@comprador_requerido
+@comprador_real
 def perfil():
     return render_template(
         "perfil.html",
@@ -164,14 +216,14 @@ def perfil():
 
 
 @app.route("/comprador/perfil/nombre", methods=["POST"])
-@comprador_requerido
+@comprador_real
 def perfil_nombre():
     db.actualizar_comprador(session["comprador_id"], request.form.get("nombre"))
     return redirect(url_for("perfil", ok="nombre"))
 
 
 @app.route("/comprador/perfil/password", methods=["POST"])
-@comprador_requerido
+@comprador_real
 def perfil_password():
     actual = request.form.get("actual") or ""
     nueva = request.form.get("nueva") or ""
@@ -192,12 +244,12 @@ def comprador():
         "comprador.html",
         tiendas=db.get_tiendas_activas(),
         portadas=db.tiendas_con_portada(),
-        comprador=db.get_comprador(session["comprador_id"]),
+        comprador=_comprador_actual(),
     )
 
 
 @app.route("/comprador/premium", methods=["GET", "POST"])
-@comprador_requerido
+@comprador_real
 def premium():
     """Alta/baja del servicio premium (pago simulado). Da descuentos premium en
     las tiendas que los ofrecen y PRIORIDAD de stock cuando queda poco."""
@@ -222,7 +274,7 @@ def buscar():
     resultados = db.buscar_producto_en_tiendas(q) if q else []
     return render_template(
         "buscar.html", q=q, resultados=resultados,
-        comprador=db.get_comprador(session["comprador_id"]),
+        comprador=_comprador_actual(),
     )
 
 
@@ -233,7 +285,7 @@ def push_clave():
 
 
 @app.route("/push/suscribir", methods=["POST"])
-@comprador_requerido
+@comprador_real
 def push_suscribir():
     d = request.get_json(silent=True) or {}
     keys = d.get("keys") or {}
@@ -245,7 +297,7 @@ def push_suscribir():
 
 
 @app.route("/push/baja", methods=["POST"])
-@comprador_requerido
+@comprador_real
 def push_baja():
     d = request.get_json(silent=True) or {}
     if d.get("endpoint"):
@@ -316,7 +368,7 @@ def tienda_publica(tid):
 
 
 @app.route("/c/<int:tid>/valorar", methods=["POST"])
-@comprador_requerido
+@comprador_real
 def valorar_web(tid):
     estrellas = request.form.get("estrellas", type=int)
     comentario = request.form.get("comentario")
@@ -345,7 +397,7 @@ def resena_foto(resena_id):
 
 
 @app.route("/c/repetir/<int:pedido_id>", methods=["POST"])
-@comprador_requerido
+@comprador_real
 def repetir_pedido(pedido_id):
     p = db.get_pedido(pedido_id)
     if not p or p["chat_id"] != _web_id():
@@ -368,7 +420,7 @@ def repetir_pedido(pedido_id):
 
 
 @app.route("/c/<int:tid>/agregar", methods=["POST"])
-@comprador_requerido
+@comprador_real
 def agregar_carrito(tid):
     pid = request.form.get("producto_id", type=int)
     cant = _numero(request.form.get("cantidad"))
@@ -420,14 +472,14 @@ def carrito():
         horas = [h for h in horas if usados.get(h, 0) < tope]
     return render_template(
         "carrito.html", car=car, tienda=tienda,
-        total=total, comprador=db.get_comprador(session["comprador_id"]),
+        total=total, comprador=_comprador_actual(),
         horas=horas,
         tiene_horario=bool(db.get_horario(tienda)),
     )
 
 
 @app.route("/c/carrito/quitar/<int:idx>", methods=["POST"])
-@comprador_requerido
+@comprador_real
 def quitar_carrito(idx):
     car = _carrito()
     if 0 <= idx < len(car.get("lineas", [])):
@@ -443,7 +495,7 @@ def quitar_carrito(idx):
 
 
 @app.route("/c/confirmar", methods=["POST"])
-@comprador_requerido
+@comprador_real
 def confirmar_web():
     car = _carrito()
     if not car.get("lineas"):
@@ -498,7 +550,7 @@ def mis_pedidos():
 
 
 @app.route("/c/recurrente/crear", methods=["POST"])
-@comprador_requerido
+@comprador_real
 def crear_recurrente():
     """Convierte un pedido en recurrente indefinido. El pago online es
     obligatorio salvo que el carnicero haya eximido a este cliente."""
@@ -517,7 +569,7 @@ def crear_recurrente():
 
 
 @app.route("/c/recurrente/<int:rec_id>/activo", methods=["POST"])
-@comprador_requerido
+@comprador_real
 def toggle_recurrente(rec_id):
     activar = request.form.get("activo") == "1"
     db.set_recurrente_activo(rec_id, _web_id(), activar)

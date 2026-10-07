@@ -13,6 +13,12 @@
     </header>
 
     <main>
+        {% if invitado %}
+        <div class="banner" style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin:14px 0 0;">
+            <span>👀 Estás mirando como invitado. Para pedir o valorar, crea una cuenta.</span>
+            <a href="{{ url_for('comprador_registro') }}" style="color:var(--rojo);font-weight:800;white-space:nowrap;">Crear cuenta</a>
+        </div>
+        {% endif %}
         {% block content %}{% endblock %}
     </main>
 

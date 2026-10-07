@@ -78,6 +78,9 @@
                 {% set mio = reservado.get(p.id, 0) %}
                 {% set ajeno = otros.get(p.id, 0) %}
                 {% set queda = p.stock_kg - mio - (firme_otros.get(p.id, 0)) %}
+                {% if invitado %}
+                    <div class="meta">Quedan {{ '%g'|format(queda) }} kg</div>
+                {% else %}
                 <form method="post" action="{{ url_for('agregar_carrito', tid=tienda.id) }}" class="campo">
                     <div class="campo-fila">
                         <input type="text" inputmode="decimal" name="cantidad" placeholder="kg (ej. 0,5)"
@@ -93,6 +96,7 @@
                         {% if ajeno %}<span class="pill ajeno">👥 {{ '%g'|format(ajeno) }} kg en carrito de otros</span>{% endif %}
                     </div>
                 </form>
+                {% endif %}
             </li>
         {% endfor %}
         </ul>
@@ -124,6 +128,7 @@
     <p class="ayuda">Aún no hay opiniones. ¡Sé el primero!</p>
 {% endif %}
 
+{% if not invitado %}
 <details class="nuevo">
     <summary>✍️ Valorar esta carnicería</summary>
     <form method="post" action="{{ url_for('valorar_web', tid=tienda.id) }}" class="nuevo-form" enctype="multipart/form-data">
@@ -146,5 +151,6 @@
         <button type="submit" class="btn-enviar">Enviar valoración</button>
     </form>
 </details>
+{% endif %}
 
 {% endblock %}
