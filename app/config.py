@@ -39,6 +39,9 @@ MENSUALIDAD = float(os.getenv("MENSUALIDAD", "20"))
 # Precio del servicio premium para compradores (tipo Glovo). Pago SIMULADO.
 PREMIUM_PRECIO = float(os.getenv("PREMIUM_PRECIO", "5"))
 
+# Zona horaria de las carnicerías (para horarios y franjas de recogida).
+TZ = _env("TZ", "Europe/Madrid")
+
 # Notificaciones push del navegador (PWA). Claves VAPID: se generan una vez con
 # scripts/generar_vapid.py y se ponen en el hosting. Si faltan, el push queda
 # desactivado (la app funciona igual, solo que no manda notificaciones web).

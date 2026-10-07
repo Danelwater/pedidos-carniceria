@@ -1252,8 +1252,18 @@ def get_horario(tienda):
         return {}
 
 
+try:
+    from zoneinfo import ZoneInfo
+    _ZONA = ZoneInfo(config.TZ)
+except Exception:  # noqa: BLE001  (sin tz disponible: usamos UTC)
+    _ZONA = None
+
+
 def _ahora_local():
-    """Hora actual. Usamos UTC como referencia común (sin dependencias de zona)."""
+    """Hora actual EN LA ZONA de la carnicería (por defecto España, Europe/Madrid),
+    para que el horario y las franjas de recogida cuadren con el reloj real."""
+    if _ZONA is not None:
+        return datetime.now(_ZONA)
     return datetime.now(timezone.utc)
 
 
