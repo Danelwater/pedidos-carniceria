@@ -40,6 +40,8 @@
 
 <div class="section-head sub"><h2>Sesión</h2></div>
 <a href="{{ url_for('comprador_salir') }}" class="btn-quitar"
-   style="display:block;text-align:center;text-decoration:none;">🚪 Cerrar sesión</a>
+   style="display:block;text-align:center;text-decoration:none;"
+   onclick="return confirm('¿Seguro que quieres cerrar sesión? Tendrás que volver a entrar con tu correo y contraseña.');">
+   🚪 Cerrar sesión</a>
 
 {% endblock %}

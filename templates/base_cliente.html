@@ -17,6 +17,7 @@
     </main>
 
     <nav class="tabbar">
+        <span class="tab-ind"></span>
         <a href="{{ url_for('comprador') }}" class="tab {{ 'activa' if tab == 'tiendas' }}">
             <span class="tab-icono">🏪</span><span>Tiendas</span>
         </a>
@@ -31,5 +32,6 @@
         </a>
     </nav>
     <script src="{{ url_for('static', filename='push.js') }}"></script>
+    <script src="{{ url_for('static', filename='tabbar.js') }}"></script>
 </body>
 </html>

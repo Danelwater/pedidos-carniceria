@@ -6,26 +6,79 @@
     <title>Carnicerías</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     {% include "_pwa.html" %}
+    <style>
+      .inicio{ max-width:460px; margin:0 auto; padding:10px 18px 40px; }
+      .hero{ text-align:center; padding:30px 10px 22px; position:relative; }
+      .hero .badge-logo{
+        width:92px; height:92px; margin:0 auto 16px; border-radius:26px;
+        display:grid; place-items:center; font-size:3rem;
+        background:linear-gradient(145deg,#e2342c,#9b0f22);
+        box-shadow:0 18px 36px -14px rgba(155,15,34,.75), inset 0 2px 0 rgba(255,255,255,.25);
+        animation:flota 4s ease-in-out infinite;
+      }
+      @keyframes flota{ 0%,100%{transform:translateY(0) rotate(-3deg)} 50%{transform:translateY(-8px) rotate(3deg)} }
+      .hero h1{ font-family:"Bricolage Grotesque",sans-serif; font-size:2rem; margin:0 0 6px; letter-spacing:-.02em; }
+      .hero p{ color:var(--gris); margin:0; font-size:1.05rem; }
+      .elige{ text-align:center; font-weight:700; color:var(--gris); margin:26px 0 14px; font-size:.95rem;
+               text-transform:uppercase; letter-spacing:.08em; }
+      .roles{ display:flex; flex-direction:column; gap:14px; }
+      .rol{
+        display:flex; flex-direction:row; align-items:center; gap:16px; text-align:left; text-decoration:none; color:var(--texto);
+        background:linear-gradient(180deg,#fff,#fffdfa); border:1px solid var(--borde);
+        border-radius:22px; padding:20px; box-shadow:var(--som);
+        transition:transform .28s var(--ease), box-shadow .28s var(--ease), border-color .28s;
+      }
+      .rol .rol-emoji{ font-size:2.4rem; width:62px; height:62px; flex:0 0 auto; border-radius:18px;
+        display:grid; place-items:center; background:#fdecea; box-shadow:inset 0 0 0 1px #f6d7d3; }
+      .rol-vendedor .rol-emoji{ background:#eef7f1; box-shadow:inset 0 0 0 1px #d4ebdc; }
+      .rol-texto{ display:flex; flex-direction:column; }
+      .rol-titulo{ font-family:"Bricolage Grotesque",sans-serif; font-size:1.3rem; font-weight:800; }
+      .rol-desc{ color:var(--gris); font-size:.95rem; margin-top:2px; }
+      .rol .flecha{ margin-left:auto; font-size:1.6rem; color:var(--rojo); flex:0 0 auto; }
+      @media(hover:hover){ .rol:hover{ transform:translateY(-4px); box-shadow:var(--som-lg); border-color:rgba(200,16,46,.3); } }
 
+      .ventajas{ display:flex; justify-content:space-around; gap:10px; margin-top:28px; text-align:center; }
+      .ventaja{ flex:1; }
+      .ventaja .v-ico{ font-size:1.5rem; }
+      .ventaja .v-txt{ font-size:.8rem; color:var(--gris); font-weight:600; margin-top:4px; display:block; }
+      .pie-inicio{ text-align:center; color:var(--gris); opacity:.8; font-size:.82rem; margin-top:30px; }
+    </style>
 </head>
 <body>
-    <header class="topbar"><span class="logo">🥩 Carnicerías</span></header>
-    <main class="auth">
-        <h1>¿Cómo quieres entrar?</h1>
-        <p class="ayuda">Elige según lo que quieras hacer.</p>
+    <main class="inicio">
+        <div class="hero">
+            <div class="badge-logo">🔪</div>
+            <h1>Pedidos Carnicería</h1>
+            <p>Tu carnicería de barrio, en el móvil.</p>
+        </div>
 
+        <div class="elige">¿Cómo quieres entrar?</div>
         <div class="roles">
             <a href="{{ url_for('comprador') }}" class="rol">
                 <span class="rol-emoji">🛒</span>
-                <span class="rol-titulo">Soy comprador</span>
-                <span class="rol-desc">Quiero comprar carne y hacer pedidos</span>
+                <span class="rol-texto">
+                    <span class="rol-titulo">Soy comprador</span>
+                    <span class="rol-desc">Comprar carne y hacer pedidos</span>
+                </span>
+                <span class="flecha">›</span>
             </a>
             <a href="{{ url_for('login') }}" class="rol rol-vendedor">
                 <span class="rol-emoji">🏪</span>
-                <span class="rol-titulo">Soy carnicería</span>
-                <span class="rol-desc">Quiero gestionar mi tienda y mis pedidos</span>
+                <span class="rol-texto">
+                    <span class="rol-titulo">Soy carnicería</span>
+                    <span class="rol-desc">Gestionar mi tienda y mis pedidos</span>
+                </span>
+                <span class="flecha">›</span>
             </a>
         </div>
+
+        <div class="ventajas">
+            <div class="ventaja"><div class="v-ico">🕐</div><span class="v-txt">Pide a cualquier hora</span></div>
+            <div class="ventaja"><div class="v-ico">🏪</div><span class="v-txt">Recoges en tienda</span></div>
+            <div class="ventaja"><div class="v-ico">⭐</div><span class="v-txt">Tu carnicero de confianza</span></div>
+        </div>
+
+        <p class="pie-inicio">Carne fresca del mostrador de siempre 🥩</p>
     </main>
 </body>
 </html>
