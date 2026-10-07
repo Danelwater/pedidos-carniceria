@@ -790,3 +790,35 @@ input:focus,select:focus,textarea:focus{
   box-shadow:0 6px 14px -8px rgba(200,16,46,.8);
 }
 .g-dia{ font-size:.72rem; color:var(--gris); font-weight:700; margin-top:6px; }
+
+/* ===================================================================== */
+/* =========================  MODO NOCHE (auto)  ======================= */
+/* Sigue el ajuste del móvil (claro/oscuro). */
+@media (prefers-color-scheme: dark){
+  :root{
+    --fondo:#15100e; --tarjeta:#221a15; --texto:#f4ece4; --gris:#b4a598; --borde:#352b24;
+    --crema:#2a211a; --rojo:#e5564d; --rojo-osc:#c8102e;
+    color-scheme:dark;
+  }
+  body{
+    background:
+      radial-gradient(120vw 60vh at 85% -10%, rgba(229,86,77,.10), transparent 60%),
+      radial-gradient(90vw 50vh at 0% 110%, rgba(155,15,34,.12), transparent 55%),
+      linear-gradient(180deg,#17110e,#120d0b);
+  }
+  .card,.prod,.feat,.ticket,.pcard,.panel-card,.fidelidad,.precio-caja,
+  .resumen-dato{ background:linear-gradient(180deg,#241c17,#1d1611)!important; border-color:var(--borde); }
+  .btn-guardar,.buscar-boton{ background:#241c17; border-color:var(--borde); }
+  input,select,textarea{ background:#1b1510; color:var(--texto); border-color:var(--borde)!important; }
+  input::placeholder,textarea::placeholder{ color:#8b7d72; }
+  .tabbar{ background:rgba(30,23,18,.82); border-color:rgba(255,255,255,.08); }
+  .tabbar .tab.activa{ background:transparent; }
+  .banner{ background:#2a2016; border-color:#3b2d1d; color:var(--texto); }
+  .estado.on{ background:#13301e; color:#86e0a6; }
+  .pill.tuyo{ background:#13301e; color:#86e0a6; }
+  .pill.ajeno{ background:#3a1b18; color:#f0857e; }
+  .ticket{ background:repeating-linear-gradient(180deg,#241c17,#241c17 26px,#1d1611 27px),#241c17!important; color:var(--texto); }
+  #cookie-aviso{ background:#2a211a; }
+  .error{ background:#3a1b18; color:#ffb4ab; }
+  .auth-form input:focus,input:focus,select:focus,textarea:focus{ box-shadow:0 0 0 4px rgba(229,86,77,.22)!important; }
+}
