@@ -1213,6 +1213,61 @@ def set_tiempo_prep(tienda_id, minutos):
         conn.close()
 
 
+def _serie_dias(rows_map, dias):
+    """Construye la lista de los últimos 'dias' días con sus valores (0 si faltan).
+    rows_map: {'YYYY-MM-DD': (n, ingresos)}."""
+    dias_es = ["L", "M", "X", "J", "V", "S", "D"]
+    hoy = _ahora_local().date()
+    serie = []
+    for i in range(dias - 1, -1, -1):
+        d = hoy - timedelta(days=i)
+        clave = d.isoformat()
+        n, ing = rows_map.get(clave, (0, 0.0))
+        serie.append({
+            "fecha": clave,
+            "etiqueta": "%s %d" % (dias_es[d.weekday()], d.day),
+            "n": n,
+            "ingresos": round(float(ing or 0), 2),
+        })
+    return serie
+
+
+def ventas_por_dia(tienda_id, dias=7):
+    """Ventas (nº de pedidos e ingresos) de los últimos 'dias' días de una tienda."""
+    desde = (_ahora_local().date() - timedelta(days=dias - 1)).isoformat()
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            """SELECT SUBSTR(created_at, 1, 10) d, COUNT(*) n,
+                      COALESCE(SUM(cantidad_kg * precio_kg), 0) ingresos
+               FROM pedidos
+               WHERE tienda_id = ? AND estado != 'cancelado' AND SUBSTR(created_at,1,10) >= ?
+               GROUP BY SUBSTR(created_at, 1, 10)""",
+            (tienda_id, desde),
+        ).fetchall()
+    finally:
+        conn.close()
+    return _serie_dias({r["d"]: (r["n"], r["ingresos"]) for r in rows}, dias)
+
+
+def ventas_plataforma_por_dia(dias=7):
+    """Ventas de TODA la plataforma por día (para el panel del dueño)."""
+    desde = (_ahora_local().date() - timedelta(days=dias - 1)).isoformat()
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            """SELECT SUBSTR(created_at, 1, 10) d, COUNT(*) n,
+                      COALESCE(SUM(cantidad_kg * precio_kg), 0) ingresos
+               FROM pedidos
+               WHERE estado != 'cancelado' AND SUBSTR(created_at,1,10) >= ?
+               GROUP BY SUBSTR(created_at, 1, 10)""",
+            (desde,),
+        ).fetchall()
+    finally:
+        conn.close()
+    return _serie_dias({r["d"]: (r["n"], r["ingresos"]) for r in rows}, dias)
+
+
 def set_max_por_franja(tienda_id, n):
     """Máximo de pedidos por franja de recogida (0 = sin límite)."""
     conn = _connect()

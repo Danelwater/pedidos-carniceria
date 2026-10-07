@@ -28,6 +28,9 @@
             (pago simulado hasta conectar Stripe). Ingresos mensuales estimados:
             <strong>{{ '%g'|format(stats.de_pago * mensualidad) }} $/mes</strong>.</p>
 
+        <div class="section-head sub"><h2>📊 Ventas de la plataforma (7 días)</h2></div>
+        {% include "_grafica.html" %}
+
         <div class="section-head sub"><h2>📸 Fotos de reseña reportadas
             {% if reportadas %}<span class="r-num" style="color:#c0271f;font-size:1rem;">({{ reportadas|length }})</span>{% endif %}</h2></div>
         <p class="ayuda">Un carnicero te ha pedido revisar estas fotos. Decide tú: quítala

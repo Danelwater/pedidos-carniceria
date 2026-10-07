@@ -25,6 +25,13 @@
     🖥️ Abrir vista cocina (pantalla grande para el mostrador)
 </a>
 
+<details class="nuevo">
+    <summary>📊 Ventas de la semana</summary>
+    <div style="padding:6px 14px 14px;">
+        {% include "_grafica.html" %}
+    </div>
+</details>
+
 <div class="section-head">
     <h1>Pedidos pendientes</h1>
     <span class="badge">{{ pendientes|length }}</span>

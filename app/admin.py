@@ -743,6 +743,7 @@ def dueno():
         tiendas=db.get_tiendas_todas(),
         descuentos=db.listar_descuentos(),
         reportadas=db.resenas_foto_reportada(),
+        ventas=db.ventas_plataforma_por_dia(),
         precio=config.LICENCIA_PRECIO,
         mensualidad=config.MENSUALIDAD,
     )
@@ -858,6 +859,7 @@ def panel():
         pendientes=db.get_pedidos(tid, "pendiente"),
         listos=db.get_pedidos(tid, "listo")[:8],
         resumen=db.resumen_dia(tid),
+        ventas=db.ventas_por_dia(tid),
         problema=request.args.get("problema"),
         tab="pedidos",
     )

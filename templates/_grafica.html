@@ -1,0 +1,16 @@
+{% set maxv = (ventas | map(attribute='ingresos') | max) %}
+{% set maxv = maxv if (maxv and maxv > 0) else 1 %}
+{% set total = ventas | sum(attribute='ingresos') %}
+{% set totped = ventas | sum(attribute='n') %}
+<div class="grafica">
+    {% for d in ventas %}
+        <div class="g-col">
+            <div class="g-val">{% if d.ingresos %}{{ '%g'|format(d.ingresos|round(0)) }}€{% endif %}</div>
+            <div class="g-barra" style="height:{{ [ (d.ingresos / maxv * 96)|round(1), 3 ]|max }}px;"
+                 title="{{ d.etiqueta }}: {{ d.n }} pedido(s) · {{ '%.2f'|format(d.ingresos) }} €"></div>
+            <div class="g-dia">{{ d.etiqueta }}</div>
+        </div>
+    {% endfor %}
+</div>
+<p class="ayuda" style="text-align:center;">7 días: <strong>{{ totped }}</strong> pedido(s) ·
+    <strong>{{ '%.2f'|format(total) }} €</strong></p>
