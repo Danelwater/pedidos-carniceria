@@ -594,3 +594,158 @@ main { max-width: 680px; margin: 0 auto; padding: 16px; }
 .stock-aviso { margin: 4px 0 0; font-weight: 700; font-size: .9rem; }
 .stock-aviso.bajo { color: #b26a00; }
 .stock-aviso.agotado { color: var(--rojo); }
+
+/* ===================================================================== */
+/* ======  LAVADO DE CARA v2  —  tema carnicería, profundidad, 3D  ===== */
+/* ===================================================================== */
+:root{
+  --rojo:#c8102e; --rojo-osc:#9b0f22; --rojo-cla:#e8513f;
+  --verde:#1f9d55; --verde-osc:#178048;
+  --fondo:#f6f1ea; --tarjeta:#ffffff; --texto:#241b18; --gris:#7c6f68; --borde:#ece2d8;
+  --crema:#f3e7d3; --steel:#cfd6db; --tinta:#2a1f1c;
+  --radio:16px; --radio-lg:22px;
+  --som-sm:0 1px 2px rgba(70,35,25,.05);
+  --som:0 2px 6px rgba(70,35,25,.06), 0 14px 30px -18px rgba(70,35,25,.28);
+  --som-lg:0 8px 18px rgba(70,35,25,.08), 0 30px 60px -26px rgba(70,35,25,.40);
+  --ease:cubic-bezier(.2,.75,.25,1);
+  --grad-rojo:linear-gradient(135deg,#e2342c 0%, #c8102e 48%, #9b0f22 100%);
+}
+
+body{
+  font-family:"Hanken Grotesk",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  color:var(--texto);
+  background:
+    radial-gradient(120vw 60vh at 85% -10%, rgba(200,16,46,.10), transparent 60%),
+    radial-gradient(90vw 50vh at 0% 110%, rgba(155,15,34,.07), transparent 55%),
+    linear-gradient(180deg,#faf6f0, #f3ece2);
+  background-attachment:fixed;
+}
+main{ animation:subir .45s var(--ease) both; }
+@keyframes subir{from{opacity:0; transform:translateY(10px)} to{opacity:1; transform:none}}
+
+h1,h2,.logo,.cliente,.prod-nombre,.rol-titulo,.section-head h1,.section-head h2,
+.precio-valor,.r-num,.ticket-tienda{
+  font-family:"Bricolage Grotesque","Hanken Grotesk",sans-serif; letter-spacing:-.01em;
+}
+
+/* ---------- Barra superior ---------- */
+.topbar{
+  background:var(--grad-rojo);
+  box-shadow:0 10px 30px -14px rgba(155,15,34,.8);
+  border-bottom-left-radius:18px; border-bottom-right-radius:18px;
+  padding:16px 18px; padding-top:calc(16px + env(safe-area-inset-top,0px));
+}
+.topbar .logo{ font-weight:800; text-shadow:0 1px 0 rgba(0,0,0,.18); }
+.topbar .salir{ backdrop-filter:blur(6px); background:rgba(255,255,255,.12); transition:background .2s; }
+.topbar .salir:hover{ background:rgba(255,255,255,.24); }
+
+/* ---------- Tarjetas con profundidad + 3D al pasar ---------- */
+.card,.prod,.feat,.ticket,.panel-card,.pcard,.fidelidad{
+  background:linear-gradient(180deg,#ffffff,#fffdfa);
+  border:1px solid var(--borde);
+  border-radius:var(--radio-lg);
+  box-shadow:var(--som);
+  transition:transform .28s var(--ease), box-shadow .28s var(--ease), border-color .28s;
+}
+@media(hover:hover){
+  .card:hover,.prod:hover,.feat:hover{
+    transform:translateY(-5px);
+    box-shadow:var(--som-lg);
+    border-color:rgba(200,16,46,.22);
+  }
+}
+.prod{ padding:16px; }
+.prod-foto img{ border-radius:14px; box-shadow:var(--som-sm); }
+.prod-foto-mini{ box-shadow:var(--som-sm); }
+
+/* ---------- Botones con relieve ---------- */
+.btn-enviar,.btn-listo,.btn-abrir{
+  background:var(--grad-rojo); color:#fff; border:0; border-radius:14px;
+  font-weight:800; letter-spacing:.2px;
+  box-shadow:0 10px 24px -12px rgba(200,16,46,.9), inset 0 1px 0 rgba(255,255,255,.25);
+  transition:transform .15s var(--ease), box-shadow .2s, filter .2s; cursor:pointer;
+}
+.btn-enviar:hover,.btn-listo:hover,.btn-abrir:hover{ transform:translateY(-2px); filter:brightness(1.04); }
+.btn-enviar:active,.btn-listo:active,.btn-abrir:active{ transform:translateY(1px) scale(.99); }
+.btn-guardar{
+  background:#fff; color:var(--rojo); border:1.5px solid var(--borde); border-radius:12px;
+  font-weight:700; box-shadow:var(--som-sm); transition:transform .15s var(--ease), border-color .2s, background .2s; cursor:pointer;
+}
+.btn-guardar:hover{ border-color:var(--rojo); transform:translateY(-1px); }
+.btn-quitar{
+  background:#fbeceb; color:var(--rojo-osc); border:1px solid #f3d6d3; border-radius:12px;
+  font-weight:700; transition:transform .15s var(--ease), background .2s; cursor:pointer;
+}
+.btn-quitar:hover{ background:#f7ddda; transform:translateY(-1px); }
+
+/* ---------- Entradas ---------- */
+input,select,textarea{ font-family:inherit; border-radius:14px!important; }
+input:focus,select:focus,textarea:focus{
+  outline:none!important; border-color:var(--rojo)!important;
+  box-shadow:0 0 0 4px rgba(200,16,46,.14)!important;
+}
+
+/* ---------- Encabezados de sección ---------- */
+.section-head h1{ font-size:1.7rem; }
+.section-head h2{ font-size:1.3rem; }
+.badge{ background:var(--grad-rojo); color:#fff; box-shadow:var(--som-sm); }
+
+/* ---------- Píldoras de estado / banners ---------- */
+.estado.on{ background:#e7f6ee; color:var(--verde-osc); }
+.banner{
+  background:linear-gradient(180deg,#fff6ef,#ffeede); border:1px solid #f3dcc6;
+  border-radius:14px; box-shadow:var(--som-sm);
+}
+.precio-caja{
+  background:linear-gradient(135deg,#fff,#fdf4ee); border:1px solid var(--borde);
+  border-radius:var(--radio-lg); box-shadow:var(--som);
+}
+.precio-valor{ color:var(--rojo); }
+
+/* ---------- Roles (pantalla de inicio): tarjetas grandes 3D ---------- */
+.rol{
+  border-radius:var(--radio-lg); box-shadow:var(--som); border:1px solid var(--borde);
+  transition:transform .3s var(--ease), box-shadow .3s var(--ease);
+}
+@media(hover:hover){ .rol:hover{ transform:translateY(-6px) scale(1.01); box-shadow:var(--som-lg); } }
+.rol-emoji{ filter:drop-shadow(0 8px 10px rgba(70,35,25,.25)); transition:transform .3s var(--ease); }
+@media(hover:hover){ .rol:hover .rol-emoji{ transform:translateY(-3px) scale(1.08) rotate(-3deg); } }
+
+/* ---------- Carrito flotante / avisos ---------- */
+.aviso-carrito{
+  background:var(--grad-rojo); color:#fff; border-radius:16px; box-shadow:var(--som);
+  font-weight:700;
+}
+
+/* ---------- Barra inferior: píldora flotante de cristal ---------- */
+.tabbar{
+  position:fixed; left:12px; right:12px; bottom:calc(10px + env(safe-area-inset-bottom,0px));
+  width:auto; border-radius:24px; border:1px solid rgba(255,255,255,.55);
+  background:rgba(255,255,255,.72);
+  backdrop-filter:blur(16px) saturate(1.4); -webkit-backdrop-filter:blur(16px) saturate(1.4);
+  box-shadow:0 12px 34px -12px rgba(70,35,25,.45);
+  padding:8px; display:flex; justify-content:space-around; gap:4px;
+}
+.tab{
+  border-radius:16px; padding:8px 6px; color:var(--gris); font-weight:700; font-size:.78rem;
+  transition:color .2s, background .2s, transform .2s var(--ease); flex:1; text-align:center;
+}
+.tab-icono{ display:block; font-size:1.3rem; transition:transform .2s var(--ease); }
+.tab.activa{ color:var(--rojo); background:rgba(200,16,46,.10); }
+.tab.activa .tab-icono{ transform:translateY(-2px) scale(1.14); }
+@media(hover:hover){ .tab:hover .tab-icono{ transform:translateY(-2px) scale(1.1); } }
+
+/* ---------- Resumen (números grandes) ---------- */
+.resumen-dato{ background:linear-gradient(180deg,#fff,#fdf6ef); border:1px solid var(--borde); border-radius:16px; box-shadow:var(--som-sm); }
+.r-num{ color:var(--rojo); }
+
+/* ---------- Ticket: aspecto de papel ---------- */
+.ticket{ background:
+  repeating-linear-gradient(180deg, #fffdf8, #fffdf8 26px, #fdf6ec 27px),
+  #fffdf8; }
+
+@media(prefers-reduced-motion:reduce){
+  *{animation:none!important}
+  main{animation:none!important}
+  .card,.prod,.feat,.rol,.btn-enviar,.btn-guardar{transition:none!important}
+}

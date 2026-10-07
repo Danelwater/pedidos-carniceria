@@ -12,11 +12,13 @@ Modelo:
 Una conexión por llamada; WAL activado para lecturas del panel mientras el bot
 escribe.
 """
+import difflib
 import json
 import os
 import secrets
 import sqlite3
 import threading
+import unicodedata
 from datetime import datetime, timedelta, timezone
 
 from werkzeug.security import check_password_hash
@@ -1621,10 +1623,41 @@ def nombres_productos_disponibles():
     return [r["nombre"] for r in rows]
 
 
-def buscar_producto_en_tiendas(nombre):
-    """Busca un producto (por nombre parcial) en todas las tiendas activas y lo
-    devuelve ordenado del más barato al más caro. Para recomendar dónde comprar."""
-    like = f"%{nombre.strip()}%"
+def _normaliza(texto):
+    """Minúsculas y sin tildes, para comparar escribas como escribas."""
+    t = unicodedata.normalize("NFKD", (texto or "").lower())
+    return "".join(c for c in t if not unicodedata.combining(c)).strip()
+
+
+def _parecido(consulta, nombre):
+    """Puntúa 0..1 cuánto se parece la 'consulta' al 'nombre' del producto,
+    tolerando tildes, plurales y faltas de ortografía (solomiyo ~ solomillo)."""
+    nq = _normaliza(consulta)
+    nn = _normaliza(nombre)
+    if not nq:
+        return 0.0
+    if nq in nn:
+        return 1.0
+    # Ignoramos palabras cortas ("de", "la"...) para que no cuelen falsos positivos.
+    palabras = [w for w in nn.split() if len(w) > 2] or nn.split()
+    tokens = [t for t in nq.split() if len(t) > 2] or nq.split()
+    puntos = []
+    for tok in tokens:
+        if any(tok in w or w in tok for w in palabras):
+            puntos.append(1.0)
+        else:
+            puntos.append(max((difflib.SequenceMatcher(None, tok, w).ratio()
+                               for w in palabras), default=0.0))
+    base = sum(puntos) / len(puntos) if puntos else 0.0
+    return max(base, difflib.SequenceMatcher(None, nq, nn).ratio())
+
+
+def buscar_producto_en_tiendas(nombre, umbral=0.6):
+    """Busca un producto en todas las tiendas activas tolerando erratas y tildes,
+    y lo devuelve ordenado por mejor coincidencia y, a igualdad, del más barato al
+    más caro. Para recomendar dónde comprar."""
+    if not (nombre or "").strip():
+        return []
     conn = _connect()
     try:
         rows = conn.execute(
@@ -1633,13 +1666,17 @@ def buscar_producto_en_tiendas(nombre):
                       (SELECT ROUND(AVG(estrellas),1) FROM resenas r WHERE r.tienda_id=t.id) AS media
                FROM productos p JOIN tiendas t ON t.id = p.tienda_id
                WHERE t.activa = 1 AND p.activo = 1 AND p.stock_kg > 0
-                     AND LOWER(p.nombre) LIKE LOWER(?)
-               ORDER BY p.precio_kg ASC""",
-            (like,),
+               ORDER BY p.precio_kg ASC"""
         ).fetchall()
     finally:
         conn.close()
-    return [dict(r) for r in rows]
+    res = []
+    for r in rows:
+        s = _parecido(nombre, r["nombre"])
+        if s >= umbral:
+            d = dict(r); d["_score"] = s; res.append(d)
+    res.sort(key=lambda d: (-d["_score"], d["precio_kg"]))
+    return res
 
 
 # ----------------------------------------------------------------- pedidos ---
