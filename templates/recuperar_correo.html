@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+    <title>Recuperar contraseña · Carnicerías</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    {% include "_pwa.html" %}
+</head>
+<body>
+    <header class="topbar"><span class="logo">🥩 Carnicerías</span></header>
+    <main class="auth">
+        <a href="{{ url_for('inicio') }}" class="volver">← Volver al inicio</a>
+        <h1>Recuperar contraseña</h1>
+        {% if enviado %}
+            <p class="banner">📧 Si hay una cuenta con ese correo, te hemos enviado un enlace para
+                cambiar la contraseña. Míralo en tu correo (revisa también spam).</p>
+            {% if sin_email %}
+                <p class="ayuda">Nota: el envío de correos aún no está activado en el servidor.
+                    Si eres carnicero, también puedes recuperar con tu
+                    <a href="{{ url_for('recuperar') }}">código de licencia</a>.</p>
+            {% endif %}
+            <p class="auth-alt"><a href="{{ url_for('login') }}">← Volver a entrar</a></p>
+        {% else %}
+            <p class="ayuda">Escribe tu correo y te enviaremos un enlace para poner una contraseña nueva.
+                Sirve tanto para compradores como para carnicerías.</p>
+            <form method="post" class="auth-form">
+                <label>Tu correo
+                    <input type="email" name="email" required autocomplete="email">
+                </label>
+                <button type="submit" class="btn-enviar">Enviarme el enlace</button>
+            </form>
+            <p class="auth-alt">¿Eres carnicero y tienes tu código de licencia?
+                <a href="{{ url_for('recuperar') }}">Recupera con el código</a></p>
+        {% endif %}
+    </main>
+</body>
+</html>

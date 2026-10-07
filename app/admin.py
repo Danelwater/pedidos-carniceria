@@ -11,7 +11,7 @@ from flask import (
     Flask, redirect, render_template, request, session, url_for
 )
 
-from . import config, db, notify, push
+from . import config, db, mail, notify, push
 
 app = Flask(__name__, template_folder="../templates", static_folder="../static")
 app.secret_key = config.SECRET_KEY
@@ -150,6 +150,37 @@ def comprador_salir():
     session.pop("comprador_id", None)
     session.pop("carrito", None)
     return redirect(url_for("comprador_entrar"))
+
+
+@app.route("/comprador/perfil")
+@comprador_requerido
+def perfil():
+    return render_template(
+        "perfil.html",
+        comprador=db.get_comprador(session["comprador_id"]),
+        ok=request.args.get("ok"),
+        err=request.args.get("err"),
+    )
+
+
+@app.route("/comprador/perfil/nombre", methods=["POST"])
+@comprador_requerido
+def perfil_nombre():
+    db.actualizar_comprador(session["comprador_id"], request.form.get("nombre"))
+    return redirect(url_for("perfil", ok="nombre"))
+
+
+@app.route("/comprador/perfil/password", methods=["POST"])
+@comprador_requerido
+def perfil_password():
+    actual = request.form.get("actual") or ""
+    nueva = request.form.get("nueva") or ""
+    if not db.password_comprador_ok(session["comprador_id"], actual):
+        return redirect(url_for("perfil", err="pass"))
+    if len(nueva) < 4:
+        return redirect(url_for("perfil", err="corta"))
+    db.cambiar_password_comprador(session["comprador_id"], nueva)
+    return redirect(url_for("perfil", ok="pass"))
 
 
 @app.route("/comprador")
@@ -381,10 +412,16 @@ def carrito():
         return render_template("carrito.html", car=None)
     total = sum(l["precio"] * l["cantidad"] for l in car["lineas"])
     tienda = db.get_tienda(car["tienda_id"])
+    horas = db.franjas_horas_disponibles(tienda)
+    # Quita las franjas que ya están llenas (límite por franja del carnicero).
+    tope = tienda.get("max_por_franja") or 0
+    if tope and horas:
+        usados = db.pedidos_por_franja_hoy(tienda["id"])
+        horas = [h for h in horas if usados.get(h, 0) < tope]
     return render_template(
         "carrito.html", car=car, tienda=tienda,
         total=total, comprador=db.get_comprador(session["comprador_id"]),
-        horas=db.franjas_horas_disponibles(tienda),
+        horas=horas,
         tiene_horario=bool(db.get_horario(tienda)),
     )
 
@@ -425,6 +462,10 @@ def confirmar_web():
     horas_validas = db.franjas_horas_disponibles(tienda)
     if horas_validas and hora and hora not in horas_validas:
         hora = ""  # hora inválida: se ignora y el carnicero la fija luego
+    # Si la franja se llenó entre medias (límite por franja), la dejamos sin hora.
+    tope = tienda.get("max_por_franja") or 0
+    if tope and hora and db.pedidos_por_franja_hoy(tid).get(hora, 0) >= tope:
+        hora = ""
     registrados = 0
     fallidos = 0
     for l in car["lineas"]:
@@ -560,6 +601,49 @@ def recuperar():
             return render_template("recuperar.html", ok=True)
         return render_template("recuperar.html", error=motivo, datos=f)
     return render_template("recuperar.html")
+
+
+@app.route("/recuperar-correo", methods=["GET", "POST"])
+def recuperar_correo():
+    """Recuperar contraseña por correo (compradores y carnicerías). Envía un enlace
+    con un token temporal. No revela si el email existe o no."""
+    if request.method == "POST":
+        email = (request.form.get("email") or "").strip().lower()
+        tipo = None
+        if db.get_comprador_by_email(email):
+            tipo = "comprador"
+        elif db.tiene_tienda_email(email):
+            tipo = "tienda"
+        if tipo and config.email_habilitado():
+            token = db.crear_reset_token(email, tipo)
+            enlace = config.PUBLIC_URL_BASE.rstrip("/") + url_for("reset_password", token=token)
+            mail.enviar_email(
+                email, "Recupera tu contraseña · Carnicerías",
+                "Hola,\n\nPara cambiar tu contraseña entra en este enlace (caduca en 2 horas):\n\n"
+                "%s\n\nSi no has sido tú, ignora este correo." % enlace,
+            )
+        # Mensaje genérico siempre (no decimos si el email existe).
+        return render_template("recuperar_correo.html", enviado=True,
+                               sin_email=not config.email_habilitado())
+    return render_template("recuperar_correo.html")
+
+
+@app.route("/reset/<token>", methods=["GET", "POST"])
+def reset_password(token):
+    datos = db.get_reset_token(token)
+    if not datos:
+        return render_template("reset.html", invalido=True)
+    if request.method == "POST":
+        nueva = request.form.get("password") or ""
+        if len(nueva) < 4:
+            return render_template("reset.html", token=token, error="La contraseña debe tener al menos 4 caracteres.")
+        if datos["tipo"] == "comprador":
+            db.set_password_comprador_email(datos["email"], nueva)
+        else:
+            db.set_password_tienda_email(datos["email"], nueva)
+        db.borrar_reset_token(token)
+        return render_template("reset.html", ok=True, tipo=datos["tipo"])
+    return render_template("reset.html", token=token)
 
 
 @app.route("/logout")
@@ -711,12 +795,44 @@ def panel():
     )
 
 
+@app.route("/panel/cocina")
+@login_requerido
+def cocina():
+    """Vista a lo grande para el mostrador/cocina: pedidos ordenados por hora con
+    colores de urgencia. Para tener puesta en una tablet mientras se trabaja."""
+    tid = session["tienda_id"]
+    ahora = db._ahora_local()
+    ahora_min = ahora.hour * 60 + ahora.minute
+    pendientes = db.get_pedidos(tid, "pendiente")
+    # Urgencia por hora de recogida (en reloj UTC, como el resto del horario).
+    for p in pendientes:
+        p["urg"] = "gris"
+        p["_orden"] = 9999
+        h = p.get("hora_recogida")
+        if h and len(h) == 5 and h[2] == ":":
+            try:
+                m = int(h[:2]) * 60 + int(h[3:5])
+                p["_orden"] = m
+                faltan = m - ahora_min
+                p["urg"] = "rojo" if faltan <= 10 else ("ambar" if faltan <= 30 else "verde")
+            except ValueError:
+                pass
+    pendientes.sort(key=lambda p: p["_orden"])
+    return render_template("cocina.html", tienda=_tienda_actual(),
+                           pendientes=pendientes, n=len(pendientes))
+
+
 @app.route("/abierta", methods=["POST"])
 @login_requerido
 def cambiar_abierta():
     t = _tienda_actual()
     db.set_tienda_abierta(session["tienda_id"], 0 if t["abierta"] else 1)
     return redirect(url_for("panel"))
+
+
+def _volver_pedidos():
+    """A dónde volver tras marcar un pedido: a cocina si vino de ahí, si no al panel."""
+    return "cocina" if request.form.get("next") == "cocina" else "panel"
 
 
 @app.route("/listo/<int:pedido_id>", methods=["POST"])
@@ -734,7 +850,7 @@ def marcar_listo(pedido_id):
             "Tu pedido en %s ya está listo para recoger." % tienda["nombre"],
             url="/c/pedidos",
         )
-    return redirect(url_for("panel"))
+    return redirect(url_for(_volver_pedidos()))
 
 
 @app.route("/recogido/<int:pedido_id>", methods=["POST"])
@@ -967,6 +1083,13 @@ def guardar_horario():
 def guardar_tiempo():
     minutos = _numero(request.form.get("tiempo_prep"))
     db.set_tiempo_prep(session["tienda_id"], int(minutos or 0))
+    return redirect(url_for("ajustes", ok=1))
+
+
+@app.route("/ajustes/franja", methods=["POST"])
+@login_requerido
+def guardar_max_franja():
+    db.set_max_por_franja(session["tienda_id"], _numero(request.form.get("max_por_franja")) or 0)
     return redirect(url_for("ajustes", ok=1))
 
 

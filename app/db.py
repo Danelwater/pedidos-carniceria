@@ -277,6 +277,19 @@ def _migraciones(conn):
     # Foto de reseña reportada por el carnicero (pendiente de que la revise el dueño).
     if not _columna_existe(conn, "resenas", "foto_reportada"):
         conn.execute("ALTER TABLE resenas ADD COLUMN foto_reportada INTEGER NOT NULL DEFAULT 0")
+    # Límite de pedidos por franja de recogida (0 = sin límite). Lo pone el carnicero.
+    if not _columna_existe(conn, "tiendas", "max_por_franja"):
+        conn.execute("ALTER TABLE tiendas ADD COLUMN max_por_franja INTEGER NOT NULL DEFAULT 0")
+    # Tokens de recuperación de contraseña por correo (compradores y tiendas).
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS reset_tokens (
+               token      TEXT PRIMARY KEY,
+               email      TEXT NOT NULL,
+               tipo       TEXT NOT NULL,   -- 'comprador' | 'tienda'
+               expira_en  TEXT NOT NULL,
+               created_at TEXT NOT NULL
+           )"""
+    )
     # Ubicación de la tienda para el mapa (latitud/longitud).
     if not _columna_existe(conn, "tiendas", "lat"):
         conn.execute("ALTER TABLE tiendas ADD COLUMN lat REAL")
@@ -833,6 +846,134 @@ def set_comprador_premium(comprador_id, premium):
         conn.close()
 
 
+def get_comprador_by_email(email):
+    conn = _connect()
+    try:
+        row = conn.execute(
+            "SELECT id, nombre, email FROM compradores WHERE LOWER(email) = ?",
+            ((email or "").strip().lower(),),
+        ).fetchone()
+    finally:
+        conn.close()
+    return dict(row) if row else None
+
+
+def actualizar_comprador(comprador_id, nombre):
+    nombre = (nombre or "").strip()
+    if not nombre:
+        return
+    conn = _connect()
+    try:
+        conn.execute("UPDATE compradores SET nombre = ? WHERE id = ?", (nombre, comprador_id))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def cambiar_password_comprador(comprador_id, nueva_password):
+    conn = _connect()
+    try:
+        conn.execute(
+            "UPDATE compradores SET password_hash = ? WHERE id = ?",
+            (_hash(nueva_password), comprador_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def password_comprador_ok(comprador_id, password):
+    """Comprueba la contraseña actual de un comprador (para cambios seguros)."""
+    conn = _connect()
+    try:
+        row = conn.execute(
+            "SELECT password_hash FROM compradores WHERE id = ?", (comprador_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+    return bool(row) and check_password_hash(row["password_hash"], password)
+
+
+def tiene_tienda_email(email):
+    conn = _connect()
+    try:
+        row = conn.execute(
+            "SELECT 1 FROM tiendas WHERE LOWER(email) = ?",
+            ((email or "").strip().lower(),),
+        ).fetchone()
+    finally:
+        conn.close()
+    return row is not None
+
+
+def set_password_tienda_email(email, nueva_password):
+    conn = _connect()
+    try:
+        conn.execute(
+            "UPDATE tiendas SET password_hash = ? WHERE LOWER(email) = ?",
+            (_hash(nueva_password), (email or "").strip().lower()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def set_password_comprador_email(email, nueva_password):
+    conn = _connect()
+    try:
+        conn.execute(
+            "UPDATE compradores SET password_hash = ? WHERE LOWER(email) = ?",
+            (_hash(nueva_password), (email or "").strip().lower()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+# --------------------------------------- recuperar contraseña por correo ---
+
+def crear_reset_token(email, tipo, horas=2):
+    """Crea un token de recuperación (caduca en 'horas'). Devuelve el token."""
+    token = secrets.token_urlsafe(32)
+    expira = (datetime.now(timezone.utc) + timedelta(hours=horas)).isoformat()
+    conn = _connect()
+    try:
+        conn.execute(
+            "INSERT INTO reset_tokens (token, email, tipo, expira_en, created_at) VALUES (?, ?, ?, ?, ?)",
+            (token, (email or "").strip().lower(), tipo, expira, _now()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return token
+
+
+def get_reset_token(token):
+    """Devuelve el token si existe y no ha caducado, o None."""
+    conn = _connect()
+    try:
+        row = conn.execute(
+            "SELECT email, tipo, expira_en FROM reset_tokens WHERE token = ?", (token,)
+        ).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return None
+    if row["expira_en"] < _now():
+        borrar_reset_token(token)
+        return None
+    return dict(row)
+
+
+def borrar_reset_token(token):
+    conn = _connect()
+    try:
+        conn.execute("DELETE FROM reset_tokens WHERE token = ?", (token,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def set_premium_desc(tienda_id, pct):
     """% de descuento que la tienda da a los clientes premium (0 = ninguno)."""
     try:
@@ -1065,6 +1206,37 @@ def set_tiempo_prep(tienda_id, minutos):
         conn.commit()
     finally:
         conn.close()
+
+
+def set_max_por_franja(tienda_id, n):
+    """Máximo de pedidos por franja de recogida (0 = sin límite)."""
+    conn = _connect()
+    try:
+        conn.execute(
+            "UPDATE tiendas SET max_por_franja = ? WHERE id = ?",
+            (max(0, int(n or 0)), tienda_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def pedidos_por_franja_hoy(tienda_id):
+    """Cuántos pedidos activos (no cancelados) hay para cada hora de recogida HOY.
+    Devuelve {'HH:MM': n}. Para no pasarse del límite por franja."""
+    desde = (datetime.now(timezone.utc) - timedelta(hours=18)).isoformat()
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            """SELECT hora_recogida, COUNT(*) n FROM pedidos
+               WHERE tienda_id = ? AND hora_recogida IS NOT NULL
+                     AND estado != 'cancelado' AND created_at >= ?
+               GROUP BY hora_recogida""",
+            (tienda_id, desde),
+        ).fetchall()
+    finally:
+        conn.close()
+    return {r["hora_recogida"]: r["n"] for r in rows}
 
 
 def get_horario(tienda):

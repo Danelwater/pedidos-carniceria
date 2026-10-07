@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="refresh" content="20">
+    <title>Cocina · {{ tienda.nombre }}</title>
+    {% include "_pwa.html" %}
+    <style>
+      :root{ --rojo:#c8102e; --ambar:#c77b00; --verde:#1f9d55; --gris:#8a8178; }
+      *{box-sizing:border-box}
+      body{ margin:0; font-family:"Hanken Grotesk",system-ui,sans-serif;
+            background:linear-gradient(180deg,#1a1411,#241a16); color:#f6ede2; }
+      .cab{ display:flex; align-items:center; justify-content:space-between; gap:12px;
+            padding:16px 20px; padding-top:calc(16px + env(safe-area-inset-top,0px));
+            background:linear-gradient(135deg,#e2342c,#9b0f22); box-shadow:0 8px 24px -10px #000; }
+      .cab h1{ font-family:"Bricolage Grotesque",sans-serif; margin:0; font-size:1.5rem; }
+      .cab .n{ font-size:1rem; opacity:.9; }
+      .cab a{ color:#fff; text-decoration:none; font-weight:700; background:rgba(255,255,255,.15);
+              padding:10px 16px; border-radius:12px; }
+      .grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:16px; padding:20px; }
+      .ped{ background:#2d211b; border-radius:18px; padding:18px 18px 18px 22px; position:relative;
+            box-shadow:0 16px 36px -18px #000; border:1px solid rgba(255,255,255,.06); overflow:hidden; }
+      .ped::before{ content:""; position:absolute; left:0; top:0; bottom:0; width:10px; }
+      .ped.rojo::before{ background:var(--rojo); } .ped.ambar::before{ background:var(--ambar); }
+      .ped.verde::before{ background:var(--verde); } .ped.gris::before{ background:var(--gris); }
+      .hora{ font-family:"Bricolage Grotesque",sans-serif; font-size:2.4rem; line-height:1; font-weight:800; }
+      .hora.rojo{ color:#ff7a6e; } .hora.ambar{ color:#ffc061; } .hora.verde{ color:#7ee0a5; } .hora.gris{ color:#c9bfb5; }
+      .hora small{ font-size:1rem; font-weight:600; opacity:.8; margin-left:8px; }
+      .cli{ font-size:1.35rem; font-weight:800; margin:10px 0 2px; }
+      .det{ font-size:1.5rem; font-weight:700; color:#ffd9d2; }
+      .notas{ margin-top:8px; background:#3a2b23; border-radius:10px; padding:10px 12px; font-size:1.05rem; }
+      .pago{ display:inline-block; margin-top:8px; font-size:.95rem; font-weight:700; color:#7ee0a5; }
+      .listo{ width:100%; margin-top:14px; border:0; border-radius:14px; padding:16px; cursor:pointer;
+              font-size:1.3rem; font-weight:800; color:#fff; background:linear-gradient(180deg,#2bb568,#1f9d55);
+              box-shadow:0 10px 22px -10px #1f9d55; }
+      .listo:active{ transform:translateY(1px); }
+      .vacio{ text-align:center; padding:80px 20px; font-size:1.4rem; opacity:.85; }
+      .pie{ text-align:center; padding:0 20px 30px; opacity:.6; font-size:.9rem; }
+    </style>
+</head>
+<body data-n="{{ n }}">
+    <div class="cab">
+        <div><h1>🔪 {{ tienda.nombre }}</h1><div class="n">{{ n }} pedido(s) pendientes · se actualiza solo</div></div>
+        <a href="{{ url_for('panel') }}">← Panel</a>
+    </div>
+
+    {% if pendientes %}
+    <div class="grid">
+        {% for p in pendientes %}
+        <div class="ped {{ p.urg }}">
+            <div class="hora {{ p.urg }}">
+                {% if p.hora_recogida %}{{ p.hora_recogida }}{% else %}—<small>sin hora</small>{% endif %}
+            </div>
+            <div class="cli">{{ p.cliente }}</div>
+            <div class="det">{{ '%g'|format(p.cantidad_kg) }} kg · {{ p.producto_nombre }}</div>
+            {% if p.pago == 'online' and p.pagado %}<span class="pago">💳 Pagado online</span>{% endif %}
+            {% if p.notas %}<div class="notas">📝 {{ p.notas }}</div>{% endif %}
+            <form method="post" action="{{ url_for('marcar_listo', pedido_id=p.id) }}">
+                <input type="hidden" name="next" value="cocina">
+                <button type="submit" class="listo">✓ Listo</button>
+            </form>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+        <div class="vacio">No hay pedidos pendientes 🎉</div>
+    {% endif %}
+
+    <div class="pie">🟢 hay tiempo · 🟡 es pronto · 🔴 ya toca</div>
+
+    <script>
+    // Pitido cuando entra un pedido nuevo (compara con la última vez).
+    (function(){
+      try{
+        var n = parseInt(document.body.dataset.n || "0", 10);
+        var prev = parseInt(localStorage.getItem("cocina_n") || "0", 10);
+        if (n > prev) {
+          var ctx = new (window.AudioContext || window.webkitAudioContext)();
+          var o = ctx.createOscillator(), g = ctx.createGain();
+          o.connect(g); g.connect(ctx.destination); o.type = "sine"; o.frequency.value = 880;
+          g.gain.setValueAtTime(0.0001, ctx.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.3, ctx.currentTime + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.5);
+          o.start(); o.stop(ctx.currentTime + 0.5);
+        }
+        localStorage.setItem("cocina_n", String(n));
+      }catch(e){}
+    })();
+    </script>
+</body>
+</html>

@@ -21,6 +21,10 @@
     <div class="resumen-dato"><span class="r-num" style="font-size:1rem;">{{ resumen.top or '—' }}</span><span class="r-lbl">más pedido</span></div>
 </div>
 
+<a href="{{ url_for('cocina') }}" class="buscar-boton" style="display:block;text-align:center;text-decoration:none;margin-bottom:14px;">
+    🖥️ Abrir vista cocina (pantalla grande para el mostrador)
+</a>
+
 <div class="section-head">
     <h1>Pedidos pendientes</h1>
     <span class="badge">{{ pendientes|length }}</span>

@@ -47,6 +47,7 @@
                 <button type="submit" class="btn-enviar">Entrar</button>
             </form>
             <p class="auth-alt">¿No tienes cuenta? <a href="{{ url_for('comprador_registro') }}">Crear cuenta</a></p>
+            <p class="auth-alt">¿Olvidaste la contraseña? <a href="{{ url_for('recuperar_correo') }}">Recupérala por correo</a></p>
         {% endif %}
         <p class="auth-alt"><a href="{{ url_for('inicio') }}">← Volver</a></p>
     </main>

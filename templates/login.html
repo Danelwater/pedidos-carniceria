@@ -29,7 +29,8 @@
             <button type="submit" class="btn-enviar">Entrar</button>
         </form>
         <p class="auth-alt">¿Olvidaste la contraseña?
-            <a href="{{ url_for('recuperar') }}">Recupérala aquí</a>
+            <a href="{{ url_for('recuperar_correo') }}">Por correo</a>
+            · <a href="{{ url_for('recuperar') }}">con tu código de licencia</a>
         </p>
         <p class="auth-alt">¿Aún no tienes tienda?
             <a href="{{ url_for('comprar') }}">Contrata tu licencia</a>

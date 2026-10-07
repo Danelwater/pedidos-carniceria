@@ -61,6 +61,20 @@ Pulsa «Usar mi ubicación» (estando en la tienda) o mueve el punto en el mapa.
     <button type="submit" class="btn-enviar">Guardar tiempo</button>
 </form>
 
+<!-- Límite de pedidos por franja -->
+<div class="section-head sub"><h2>⏱️ Pedidos por franja</h2></div>
+<p class="ayuda">Máximo de pedidos para cada media hora de recogida. Cuando una franja se
+llena, al cliente le aparece como completa y elige otra. Pon <strong>0</strong> para sin límite.</p>
+<form method="post" action="{{ url_for('guardar_max_franja') }}" class="oferta-form">
+    <div class="campo-fila">
+        <input type="number" inputmode="numeric" name="max_por_franja" min="0" step="1"
+               value="{{ tienda.max_por_franja or 0 }}"
+               style="flex:1;border:1px solid var(--borde);border-radius:10px;padding:12px;text-align:center;font-weight:700;">
+        <span style="align-self:center;font-weight:700;">pedidos / franja</span>
+    </div>
+    <button type="submit" class="btn-enviar">Guardar límite</button>
+</form>
+
 <!-- Horario automático -->
 <div class="section-head sub"><h2>🕐 Horario</h2></div>
 <p class="ayuda">Marca las horas de apertura de cada día (mañana y tarde). Los clientes

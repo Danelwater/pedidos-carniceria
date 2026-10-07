@@ -1,0 +1,45 @@
+{% extends "base_cliente.html" %}
+{% set tab = 'perfil' %}
+{% block content %}
+
+<div class="section-head"><h1>Mi perfil</h1></div>
+
+{% if ok == 'nombre' %}<p class="banner">✅ Nombre actualizado.</p>{% endif %}
+{% if ok == 'pass' %}<p class="banner">✅ Contraseña cambiada.</p>{% endif %}
+{% if err == 'pass' %}<p class="error">La contraseña actual no es correcta.</p>{% endif %}
+{% if err == 'corta' %}<p class="error">La nueva contraseña es demasiado corta (mín. 4).</p>{% endif %}
+
+<div class="card"><div class="card-body">
+    <div class="meta">Tu correo</div>
+    <div class="cliente" style="font-size:1.1rem;">{{ comprador.email }}</div>
+    <div class="meta" style="margin-top:8px;">
+        {% if comprador.premium %}⭐ Cuenta premium{% else %}Cuenta normal{% endif %}
+        · <a href="{{ url_for('premium') }}" style="color:var(--rojo);font-weight:700;">ver premium</a>
+    </div>
+</div></div>
+
+<div class="section-head sub"><h2>👤 Tu nombre</h2></div>
+<form method="post" action="{{ url_for('perfil_nombre') }}" class="oferta-form">
+    <input type="text" name="nombre" required value="{{ comprador.nombre }}"
+           style="width:100%;border:1px solid var(--borde);border-radius:12px;padding:14px;font-size:1.05rem;box-sizing:border-box;">
+    <button type="submit" class="btn-enviar">Guardar nombre</button>
+</form>
+
+<div class="section-head sub"><h2>🔑 Cambiar contraseña</h2></div>
+<form method="post" action="{{ url_for('perfil_password') }}" class="oferta-form">
+    <label style="font-weight:700;">Contraseña actual
+        <input type="password" name="actual" required
+               style="width:100%;margin-top:6px;border:1px solid var(--borde);border-radius:12px;padding:14px;box-sizing:border-box;">
+    </label>
+    <label style="font-weight:700;margin-top:10px;display:block;">Nueva contraseña
+        <input type="password" name="nueva" required minlength="4"
+               style="width:100%;margin-top:6px;border:1px solid var(--borde);border-radius:12px;padding:14px;box-sizing:border-box;">
+    </label>
+    <button type="submit" class="btn-enviar">Guardar contraseña</button>
+</form>
+
+<div class="section-head sub"><h2>Sesión</h2></div>
+<a href="{{ url_for('comprador_salir') }}" class="btn-quitar"
+   style="display:block;text-align:center;text-decoration:none;">🚪 Cerrar sesión</a>
+
+{% endblock %}

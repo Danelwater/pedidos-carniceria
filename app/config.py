@@ -53,6 +53,19 @@ def push_habilitado():
 # carnicero reporta una foto de reseña (moderación). Opcional.
 OWNER_CHAT_ID = _env("OWNER_CHAT_ID")
 
+# Envío de correo (recuperar contraseña). Lo más fácil: Gmail con una "contraseña
+# de aplicación". Pon en el hosting SMTP_USER (tu gmail) y SMTP_PASS (la de app).
+SMTP_HOST = _env("SMTP_HOST", "smtp.gmail.com")
+SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
+SMTP_USER = _env("SMTP_USER")
+SMTP_PASS = os.getenv("SMTP_PASS", "")  # sin strip: una contraseña puede llevar espacios
+SMTP_FROM = _env("SMTP_FROM") or SMTP_USER
+# URL pública para construir los enlaces de los correos.
+PUBLIC_URL_BASE = _env("PUBLIC_URL") or "https://pedidos-carniceria.onrender.com"
+
+def email_habilitado():
+    return bool(SMTP_USER and SMTP_PASS)
+
 # Contraseña para la zona de gestión de descuentos (solo tú, el dueño). Ponla en
 # el hosting como ADMIN_KEY; si está vacía, la zona /gestion queda deshabilitada.
 ADMIN_KEY = _env("ADMIN_KEY")
