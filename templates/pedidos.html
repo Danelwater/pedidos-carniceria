@@ -15,6 +15,25 @@
     <p class="banner">✅ Aviso publicado y {{ problema }} pedido(s) cancelado(s). La tienda queda cerrada.</p>
 {% endif %}
 
+{% if not onboarding_completo %}
+<div class="card" style="margin-bottom:14px;">
+    <div class="card-body">
+        <div class="cliente" style="font-size:1.15rem;">🚀 Pon en marcha tu carnicería</div>
+        <p class="meta">Completa estos pasos para que tus clientes puedan pedirte:</p>
+        <ul class="onboarding">
+            <li class="{{ 'ok' if pasos.productos }}">{{ '✅' if pasos.productos else '⬜' }}
+                <a href="{{ url_for('catalogo') }}">Sube tu primer producto</a></li>
+            <li class="{{ 'ok' if pasos.horario }}">{{ '✅' if pasos.horario else '⬜' }}
+                <a href="{{ url_for('ajustes') }}">Pon tu horario</a></li>
+            <li class="{{ 'ok' if pasos.portada }}">{{ '✅' if pasos.portada else '⬜' }}
+                <a href="{{ url_for('ajustes') }}">Añade una foto de portada</a></li>
+            <li class="{{ 'ok' if pasos.ubicacion }}">{{ '✅' if pasos.ubicacion else '⬜' }}
+                <a href="{{ url_for('ajustes') }}">Marca tu ubicación en el mapa</a></li>
+        </ul>
+    </div>
+</div>
+{% endif %}
+
 <div class="resumen">
     <div class="resumen-dato"><span class="r-num">{{ resumen.pedidos }}</span><span class="r-lbl">pedidos (24h)</span></div>
     <div class="resumen-dato"><span class="r-num">{{ '%.2f'|format(resumen.ingresos) }} €</span><span class="r-lbl">ingresos (24h)</span></div>

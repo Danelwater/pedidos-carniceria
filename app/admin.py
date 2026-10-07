@@ -853,13 +853,22 @@ def comprar():
 def panel():
     tid = session["tienda_id"]
     db.revisar_revert(tid)
+    tienda = _tienda_actual()
+    pasos = {
+        "productos": len(db.get_productos(tid)) > 0,
+        "horario": bool(db.get_horario(tienda)),
+        "portada": db.get_portada(tid) is not None,
+        "ubicacion": tienda.get("lat") is not None,
+    }
     return render_template(
         "pedidos.html",
-        tienda=_tienda_actual(),
+        tienda=tienda,
         pendientes=db.get_pedidos(tid, "pendiente"),
         listos=db.get_pedidos(tid, "listo")[:8],
         resumen=db.resumen_dia(tid),
         ventas=db.ventas_por_dia(tid),
+        pasos=pasos,
+        onboarding_completo=all(pasos.values()),
         problema=request.args.get("problema"),
         tab="pedidos",
     )
