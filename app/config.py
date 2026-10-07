@@ -42,6 +42,13 @@ PREMIUM_PRECIO = float(os.getenv("PREMIUM_PRECIO", "5"))
 # Zona horaria de las carnicerías (para horarios y franjas de recogida).
 TZ = _env("TZ", "Europe/Madrid")
 
+# Datos del titular para el aviso legal / privacidad (RGPD). Pon los reales en el
+# hosting; mientras, salen entre corchetes como recordatorio de completarlos.
+LEGAL_TITULAR = _env("LEGAL_TITULAR", "[TU NOMBRE O RAZÓN SOCIAL]")
+LEGAL_NIF = _env("LEGAL_NIF", "[TU NIF / DNI]")
+LEGAL_DIR = _env("LEGAL_DIR", "[TU DIRECCIÓN]")
+LEGAL_EMAIL = _env("LEGAL_EMAIL") or _env("OWNER_EMAIL") or "[TU EMAIL DE CONTACTO]"
+
 # Notificaciones push del navegador (PWA). Claves VAPID: se generan una vez con
 # scripts/generar_vapid.py y se ponen en el hosting. Si faltan, el push queda
 # desactivado (la app funciona igual, solo que no manda notificaciones web).

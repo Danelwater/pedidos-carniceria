@@ -89,6 +89,16 @@ def inicio():
     return render_template("inicio.html")
 
 
+@app.route("/legal")
+def legal():
+    return render_template(
+        "legal.html",
+        titular=config.LEGAL_TITULAR, nif=config.LEGAL_NIF,
+        dir=config.LEGAL_DIR, email=config.LEGAL_EMAIL,
+        hoy=datetime.now(timezone.utc).strftime("%d/%m/%Y"),
+    )
+
+
 # ----------------------------------------------- COMPRADOR (todo en la app) ---
 
 def _web_id():
@@ -167,6 +177,9 @@ def comprador_registro():
     db.init_db()
     if request.method == "POST":
         f = request.form
+        if not f.get("acepto"):
+            return render_template("comprador_auth.html", modo="registro", datos=f,
+                                   error="Debes aceptar la política de privacidad.")
         ok, res = db.crear_comprador(
             (f.get("nombre") or "").strip(),
             (f.get("email") or "").strip().lower(),
@@ -595,6 +608,9 @@ def registro():
     db.init_db()
     if request.method == "POST":
         f = request.form
+        if not f.get("acepto"):
+            return render_template("registro.html", datos=f,
+                                   error="Debes aceptar la política de privacidad.")
         email = (f.get("email") or "").strip().lower()
         ok, resultado = db.crear_tienda(
             nombre=(f.get("nombre") or "").strip(),

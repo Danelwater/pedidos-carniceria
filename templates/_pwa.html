@@ -30,5 +30,21 @@
     });
     document.addEventListener("submit", function () { mostrar(); });
     window.addEventListener("pageshow", function () { ov.classList.remove("visible"); });
+
+    // Aviso de cookies (solo técnicas necesarias). Se muestra una vez.
+    try {
+      if (localStorage.getItem("cookies_ok") !== "1") {
+        var b = document.createElement("div");
+        b.id = "cookie-aviso";
+        b.innerHTML = '<span>🍪 Usamos solo cookies necesarias para que la app funcione (tu sesión). ' +
+          '<a href="/legal">Más info</a>.</span>' +
+          '<button type="button">Entendido</button>';
+        document.body.appendChild(b);
+        b.querySelector("button").addEventListener("click", function () {
+          try { localStorage.setItem("cookies_ok", "1"); } catch (e) {}
+          b.remove();
+        });
+      }
+    } catch (e) {}
   });
 </script>

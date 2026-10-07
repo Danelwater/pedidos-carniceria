@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Aviso legal y privacidad · Carnicerías</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    {% include "_pwa.html" %}
+    <style>.legal{max-width:720px;margin:0 auto;padding:16px 18px 60px;line-height:1.7}
+      .legal h2{font-family:"Bricolage Grotesque",sans-serif;margin-top:28px}
+      .legal p,.legal li{color:var(--texto)} .legal small{color:var(--gris)}</style>
+</head>
+<body>
+    <header class="topbar"><span class="logo">🥩 Carnicerías</span></header>
+    <main class="legal">
+        <a href="{{ url_for('inicio') }}" class="volver">← Volver</a>
+        <h1>Aviso legal y privacidad</h1>
+        <p><small>Última actualización: {{ hoy }}</small></p>
+
+        <h2>1. Titular</h2>
+        <p>Este servicio es titularidad de <strong>{{ titular }}</strong>, con NIF {{ nif }},
+        domicilio en {{ dir }} y correo de contacto <strong>{{ email }}</strong>.</p>
+
+        <h2>2. Objeto</h2>
+        <p>Esta aplicación permite a carnicerías gestionar su tienda y a los compradores
+        hacer pedidos para recoger en tienda. No se realiza reparto a domicilio.</p>
+
+        <h2>3. Protección de datos (RGPD / LOPDGDD)</h2>
+        <p>Los datos que facilitas (nombre, correo electrónico y, en su caso, los datos de
+        tus pedidos) se tratan con la finalidad de prestarte el servicio: crear tu cuenta,
+        gestionar tus pedidos y comunicarte avisos relacionados con ellos. La base legal es
+        la ejecución del contrato (prestación del servicio) y tu consentimiento.</p>
+        <p>No vendemos tus datos a terceros. Se conservan mientras tengas la cuenta activa o
+        mientras sean necesarios para cumplir obligaciones legales.</p>
+        <p>Puedes ejercer tus derechos de <strong>acceso, rectificación, supresión, oposición,
+        limitación y portabilidad</strong> escribiendo a {{ email }}. También puedes eliminar
+        tu cuenta de carnicería desde los Ajustes de tu tienda.</p>
+
+        <h2>4. Cookies</h2>
+        <p>Usamos <strong>únicamente cookies técnicas necesarias</strong> para que la app
+        funcione (mantener tu sesión iniciada). No usamos cookies de publicidad ni de
+        seguimiento de terceros, por lo que no se requiere consentimiento para ellas.</p>
+
+        <h2>5. Pagos</h2>
+        <p>Los pagos en línea que puedas ver en la aplicación están, por el momento, en modo
+        de prueba (simulado). Cuando se active el cobro real se informará debidamente y se
+        procesará a través de un proveedor de pagos seguro.</p>
+
+        <h2>6. Responsabilidad</h2>
+        <p>Cada carnicería es responsable de la información de sus productos, precios,
+        disponibilidad y de la preparación de los pedidos.</p>
+
+        <p style="margin-top:30px;"><small>Este texto es una plantilla orientativa. Si vas a
+        operar con clientes reales, revisa y completa los datos entre corchetes y, si tienes
+        dudas, consulta con un profesional.</small></p>
+        <p><a href="{{ url_for('inicio') }}" class="volver">← Volver al inicio</a></p>
+    </main>
+</body>
+</html>

@@ -27,6 +27,10 @@
                     <input type="checkbox" onclick="document.getElementById('pass').type = this.checked ? 'text' : 'password'">
                     Ver contraseña
                 </label>
+                <label class="ver-pass">
+                    <input type="checkbox" name="acepto" value="1" required>
+                    Acepto la <a href="{{ url_for('legal') }}" target="_blank">política de privacidad</a>
+                </label>
                 <button type="submit" class="btn-enviar">Crear cuenta</button>
             </form>
             <p class="auth-alt">¿Ya tienes cuenta? <a href="{{ url_for('comprador_entrar') }}">Entrar</a></p>
