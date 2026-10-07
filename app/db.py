@@ -280,6 +280,11 @@ def _migraciones(conn):
     # Límite de pedidos por franja de recogida (0 = sin límite). Lo pone el carnicero.
     if not _columna_existe(conn, "tiendas", "max_por_franja"):
         conn.execute("ALTER TABLE tiendas ADD COLUMN max_por_franja INTEGER NOT NULL DEFAULT 0")
+    # Unidad de venta del producto: 'kg' (por peso) o 'ud' (por unidad/pieza).
+    if not _columna_existe(conn, "productos", "unidad"):
+        conn.execute("ALTER TABLE productos ADD COLUMN unidad TEXT NOT NULL DEFAULT 'kg'")
+    if not _columna_existe(conn, "pedidos", "unidad"):
+        conn.execute("ALTER TABLE pedidos ADD COLUMN unidad TEXT NOT NULL DEFAULT 'kg'")
     # Tokens de recuperación de contraseña por correo (compradores y tiendas).
     conn.execute(
         """CREATE TABLE IF NOT EXISTS reset_tokens (
@@ -1718,17 +1723,18 @@ def get_producto(producto_id):
     return dict(row) if row else None
 
 
-def crear_producto(tienda_id, nombre, precio_kg, stock_kg, categoria=None):
+def crear_producto(tienda_id, nombre, precio_kg, stock_kg, categoria=None, unidad="kg"):
     categoria = (categoria or "").strip() or None
+    unidad = "ud" if unidad == "ud" else "kg"
     conn = _connect()
     try:
         conn.execute(
-            """INSERT INTO productos (tienda_id, nombre, precio_kg, stock_kg, categoria)
-               VALUES (?, ?, ?, ?, ?)
+            """INSERT INTO productos (tienda_id, nombre, precio_kg, stock_kg, categoria, unidad)
+               VALUES (?, ?, ?, ?, ?, ?)
                ON CONFLICT (tienda_id, nombre) DO UPDATE SET
                    precio_kg = excluded.precio_kg, stock_kg = excluded.stock_kg,
-                   categoria = excluded.categoria, activo = 1""",
-            (tienda_id, nombre, precio_kg, stock_kg, categoria),
+                   categoria = excluded.categoria, unidad = excluded.unidad, activo = 1""",
+            (tienda_id, nombre, precio_kg, stock_kg, categoria, unidad),
         )
         conn.commit()
     finally:
@@ -1843,7 +1849,7 @@ def buscar_producto_en_tiendas(nombre, umbral=0.6):
     conn = _connect()
     try:
         rows = conn.execute(
-            """SELECT p.id AS producto_id, p.nombre, p.precio_kg, p.stock_kg,
+            """SELECT p.id AS producto_id, p.nombre, p.precio_kg, p.stock_kg, p.unidad,
                       t.id AS tienda_id, t.nombre AS tienda, t.direccion,
                       (SELECT ROUND(AVG(estrellas),1) FROM resenas r WHERE r.tienda_id=t.id) AS media
                FROM productos p JOIN tiendas t ON t.id = p.tienda_id
@@ -1891,15 +1897,16 @@ def crear_pedido(tienda_id, cliente, producto_id, cantidad_kg, chat_id=None,
             conn.rollback()
             return (False, prod["stock_kg"])
         precio = prod["precio_kg"] if precio_kg is None else round(float(precio_kg), 2)
+        unidad = prod["unidad"] if "unidad" in prod.keys() else "kg"
         nuevo_id = _insert_id(
             conn,
             """INSERT INTO pedidos
                  (tienda_id, cliente, producto_id, producto_nombre, cantidad_kg,
-                  precio_kg, estado, chat_id, hora_recogida, notas, pago, pagado, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, 'pendiente', ?, ?, ?, ?, ?, ?)""",
+                  precio_kg, estado, chat_id, hora_recogida, notas, pago, pagado, unidad, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, 'pendiente', ?, ?, ?, ?, ?, ?, ?)""",
             (tienda_id, cliente, producto_id, prod["nombre"], cantidad_kg,
              precio, str(chat_id) if chat_id is not None else None,
-             hora_recogida, notas, pago, pagado, _now()),
+             hora_recogida, notas, pago, pagado, unidad, _now()),
         )
         # Fidelidad: cada pedido suma un sello (si el cliente está identificado).
         if chat_id is not None:

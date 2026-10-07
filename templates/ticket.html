@@ -23,9 +23,10 @@
         <div class="ticket-linea"><span>Tiempo estimado</span><span>~{{ tienda.tiempo_prep }} min</span></div>
     {% endif %}
     <hr>
+    {% set u = pedido.unidad or 'kg' %}
     <div class="ticket-linea"><strong>{{ pedido.producto_nombre }}</strong></div>
     <div class="ticket-linea">
-        <span>{{ '%g'|format(pedido.cantidad_kg) }} kg × {{ '%.2f'|format(pedido.precio_kg) }} €/kg</span>
+        <span>{{ '%g'|format(pedido.cantidad_kg) }} {{ u }} × {{ '%.2f'|format(pedido.precio_kg) }} €/{{ u }}</span>
         <strong>{{ '%.2f'|format(pedido.cantidad_kg * pedido.precio_kg) }} €</strong>
     </div>
     {% if pedido.notas %}
@@ -41,10 +42,10 @@
 <div class="section-head sub"><h2>Pedir otra vez este producto</h2></div>
 <form method="post" action="{{ url_for('agregar_carrito', tid=tienda.id) }}" class="oferta-form">
     <input type="hidden" name="producto_id" value="{{ pedido.producto_id }}">
-    <p class="ayuda">{{ pedido.producto_nombre }} — elige cuántos kilos quieres y se añade a tu carrito.</p>
+    <p class="ayuda">{{ pedido.producto_nombre }} — elige cuánto quieres ({{ u }}) y se añade a tu carrito.</p>
     <div class="campo-fila">
         <input type="text" inputmode="decimal" name="cantidad"
-               value="{{ '%g'|format(pedido.cantidad_kg) }}" placeholder="kg (ej. 0,5)"
+               value="{{ '%g'|format(pedido.cantidad_kg) }}" placeholder="{{ 'uds (ej. 2)' if u == 'ud' else 'kg (ej. 0,5)' }}"
                style="flex:1;border:1px solid var(--borde);border-radius:12px;padding:14px;font-size:1.05rem;">
         <button type="submit" class="btn-enviar" style="padding:0 20px;min-height:52px;">🛒 Añadir</button>
     </div>

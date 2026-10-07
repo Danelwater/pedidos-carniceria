@@ -24,9 +24,9 @@
                             {% if loop.first %}<span class="pill tuyo">💰 el más barato</span>{% endif %}
                         </div>
                         <div class="meta">{{ r.tienda }}{% if r.media %} · ⭐ {{ r.media }}{% endif %}
-                            · quedan {{ '%g'|format(r.stock_kg) }} kg</div>
+                            · quedan {{ '%g'|format(r.stock_kg) }} {{ r.unidad or 'kg' }}</div>
                     </div>
-                    <span class="estado on">{{ '%.2f'|format(r.precio_kg) }} €/kg</span>
+                    <span class="estado on">{{ '%.2f'|format(r.precio_kg) }} €/{{ r.unidad or 'kg' }}</span>
                 </a>
             </li>
         {% endfor %}

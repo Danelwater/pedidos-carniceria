@@ -22,7 +22,7 @@
     {% for p in pedidos %}
         <li class="card {{ 'done' if p.estado == 'listo' }}">
             <div class="card-body">
-                <div class="cliente">{{ '%g'|format(p.cantidad_kg) }} kg · {{ p.producto_nombre }}</div>
+                <div class="cliente">{{ '%g'|format(p.cantidad_kg) }} {{ p.unidad or 'kg' }} · {{ p.producto_nombre }}</div>
                 <div class="meta">{{ p.tienda }} · {{ '%.2f'|format(p.cantidad_kg * p.precio_kg) }} €{% if p.hora_recogida %} · 🕐 {{ p.hora_recogida }}{% endif %}
                     · {% if p.pago == 'online' and p.pagado %}💳 Pagado{% else %}🏪 Pagas en tienda{% endif %}</div>
                 <div style="display:flex;gap:8px;margin-top:8px;">

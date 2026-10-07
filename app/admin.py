@@ -425,7 +425,7 @@ def repetir_pedido(pedido_id):
         car["lineas"].append({
             "producto_id": prod["id"], "nombre": prod["nombre"],
             "precio": _precio_premium(prod["precio_kg"], tienda, premium),
-            "cantidad": p["cantidad_kg"],
+            "cantidad": p["cantidad_kg"], "unidad": prod.get("unidad", "kg"),
         })
         session["carrito"] = car
         db.sincronizar_reservas(car["tienda_id"], _web_id(), car["lineas"], firme=1 if premium else 0)
@@ -452,7 +452,7 @@ def agregar_carrito(tid):
             car["lineas"].append({
                 "producto_id": pid, "nombre": prod["nombre"],
                 "precio": _precio_premium(prod["precio_kg"], tienda, premium),
-                "cantidad": cant,
+                "cantidad": cant, "unidad": prod.get("unidad", "kg"),
             })
             session["carrito"] = car
             db.sincronizar_reservas(tid, _web_id(), car["lineas"], firme=1 if premium else 0)
@@ -1071,8 +1071,9 @@ def nuevo_producto():
     precio = _numero(request.form.get("precio"))
     stock = _numero(request.form.get("stock"))
     categoria = (request.form.get("categoria") or "").strip()
+    unidad = "ud" if request.form.get("unidad") == "ud" else "kg"
     if nombre and precio is not None and stock is not None:
-        db.crear_producto(session["tienda_id"], nombre, precio, stock, categoria)
+        db.crear_producto(session["tienda_id"], nombre, precio, stock, categoria, unidad)
     return redirect(url_for("catalogo"))
 
 

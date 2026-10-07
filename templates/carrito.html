@@ -21,7 +21,7 @@
             <div class="card-body">
                 <div class="cliente">{{ l.nombre }}</div>
                 <div class="detalle">
-                    <span class="cantidad">{{ '%g'|format(l.cantidad) }} kg</span>
+                    <span class="cantidad">{{ '%g'|format(l.cantidad) }} {{ l.unidad or 'kg' }}</span>
                     <span class="producto">{{ '%.2f'|format(l.precio * l.cantidad) }} €</span>
                 </div>
             </div>

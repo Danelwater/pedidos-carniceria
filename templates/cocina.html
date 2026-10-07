@@ -53,7 +53,7 @@
                 {% if p.hora_recogida %}{{ p.hora_recogida }}{% else %}—<small>sin hora</small>{% endif %}
             </div>
             <div class="cli">{{ p.cliente }}</div>
-            <div class="det">{{ '%g'|format(p.cantidad_kg) }} kg · {{ p.producto_nombre }}</div>
+            <div class="det">{{ '%g'|format(p.cantidad_kg) }} {{ p.unidad or 'kg' }} · {{ p.producto_nombre }}</div>
             {% if p.pago == 'online' and p.pagado %}<span class="pago">💳 Pagado online</span>{% endif %}
             {% if p.notas %}<div class="notas">📝 {{ p.notas }}</div>{% endif %}
             <form method="post" action="{{ url_for('marcar_listo', pedido_id=p.id) }}">

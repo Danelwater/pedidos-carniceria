@@ -13,11 +13,17 @@ desactívalo y el bot dejará de ofrecerlo.</p>
         <label>Nombre
             <input type="text" name="nombre" required placeholder="Ej.: Solomillo de ternera">
         </label>
+        <label>¿Cómo lo vendes?
+            <select name="unidad">
+                <option value="kg">Por kilo (€/kg)</option>
+                <option value="ud">Por unidad / pieza (€/ud)</option>
+            </select>
+        </label>
         <div class="nuevo-fila">
-            <label>Precio (€/kg)
+            <label>Precio
                 <input type="text" inputmode="decimal" name="precio" required placeholder="0,00">
             </label>
-            <label>Stock (kg)
+            <label>Stock
                 <input type="text" inputmode="decimal" name="stock" required placeholder="0">
             </label>
         </div>
@@ -78,7 +84,7 @@ desactívalo y el bot dejará de ofrecerlo.</p>
 
         <div class="prod-campos">
             <form method="post" action="{{ url_for('editar_precio', pid=p.id) }}" class="campo">
-                <label>Precio (€/kg)</label>
+                <label>Precio (€/{{ p.unidad or 'kg' }})</label>
                 <div class="campo-fila">
                     <input type="text" inputmode="decimal" name="precio"
                            value="{{ '%.2f'|format(p.precio_kg) }}">
@@ -87,7 +93,7 @@ desactívalo y el bot dejará de ofrecerlo.</p>
             </form>
 
             <form method="post" action="{{ url_for('editar_stock', pid=p.id) }}" class="campo">
-                <label>Stock (kg)</label>
+                <label>Stock ({{ p.unidad or 'kg' }})</label>
                 <div class="campo-fila">
                     <input type="text" inputmode="decimal" name="stock"
                            value="{{ '%g'|format(p.stock_kg) }}">
