@@ -39,13 +39,29 @@ desactívalo y el bot dejará de ofrecerlo.</p>
 </details>
 
 <details class="nuevo">
-    <summary>📱 Mi código QR (para el mostrador)</summary>
-    <div style="text-align:center; padding-bottom:14px;">
-        <img src="{{ url_for('qr_tienda') }}" alt="QR de tu tienda"
-             style="width:200px; height:200px; border:1px solid var(--borde); border-radius:12px;">
-        <p class="ayuda">Imprímelo y ponlo en tu carnicería: los clientes lo escanean
-            y entran directos a pedirte a ti.</p>
+    <summary>🔗 Mi enlace y QR para compartir</summary>
+    <div style="padding:4px 14px 16px;">
+        <p class="ayuda">Comparte este enlace por WhatsApp, Instagram o donde quieras.
+            Cualquiera puede ver tu tienda; para pedir, se crean una cuenta.</p>
+        {% set enlace = request.url_root.rstrip('/') ~ url_for('tienda_web', tid=tienda.id) %}
+        <div class="campo-fila">
+            <input type="text" id="enlaceTienda" readonly value="{{ enlace }}"
+                   style="flex:1;border:1px solid var(--borde);border-radius:12px;padding:12px;font-size:.9rem;">
+            <button type="button" class="btn-guardar" onclick="copiarEnlace(this)">📋 Copiar</button>
+        </div>
+        <a href="{{ enlace }}" target="_blank" class="btn-guardar" style="display:block;text-align:center;text-decoration:none;margin-top:8px;">👀 Ver mi página</a>
+        <div style="text-align:center; margin-top:14px;">
+            <img src="{{ url_for('qr_tienda') }}" alt="QR de tu tienda"
+                 style="width:200px; height:200px; border:1px solid var(--borde); border-radius:12px;">
+            <p class="ayuda">Imprime el QR y ponlo en el mostrador: lo escanean y entran directos.</p>
+        </div>
     </div>
+    <script>
+      function copiarEnlace(btn){
+        var i=document.getElementById('enlaceTienda');
+        navigator.clipboard.writeText(i.value).then(function(){ btn.textContent='✅ Copiado'; });
+      }
+    </script>
 </details>
 
 {% if not productos %}

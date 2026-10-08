@@ -18,8 +18,14 @@
         <p><small>Última actualización: {{ hoy }}</small></p>
 
         <h2>1. Titular</h2>
-        <p>Este servicio es titularidad de <strong>{{ titular }}</strong>, con NIF {{ nif }},
-        domicilio en {{ dir }} y correo de contacto <strong>{{ email }}</strong>.</p>
+        {% if configurado %}
+            <p>Este servicio es titularidad de <strong>{{ titular }}</strong>, con NIF {{ nif }},
+            domicilio en {{ dir }}{% if email %} y correo de contacto <strong>{{ email }}</strong>{% endif %}.</p>
+        {% else %}
+            <p>Este servicio se encuentra en <strong>fase de pruebas</strong>.
+            {% if email %}Para cualquier consulta o para ejercer tus derechos sobre tus datos,
+            escribe a <strong>{{ email }}</strong>.{% endif %}</p>
+        {% endif %}
 
         <h2>2. Objeto</h2>
         <p>Esta aplicación permite a carnicerías gestionar su tienda y a los compradores
@@ -33,8 +39,8 @@
         <p>No vendemos tus datos a terceros. Se conservan mientras tengas la cuenta activa o
         mientras sean necesarios para cumplir obligaciones legales.</p>
         <p>Puedes ejercer tus derechos de <strong>acceso, rectificación, supresión, oposición,
-        limitación y portabilidad</strong> escribiendo a {{ email }}. También puedes eliminar
-        tu cuenta de carnicería desde los Ajustes de tu tienda.</p>
+        limitación y portabilidad</strong>{% if email %} escribiendo a {{ email }}{% endif %}.
+        También puedes eliminar tu cuenta de carnicería desde los Ajustes de tu tienda.</p>
 
         <h2>4. Cookies</h2>
         <p>Usamos <strong>únicamente cookies técnicas necesarias</strong> para que la app

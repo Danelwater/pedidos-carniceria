@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ tienda.nombre }} · Pedidos Carnicería</title>
+    <meta name="description" content="Pide carne fresca en {{ tienda.nombre }} y recoge en tienda.">
+    <!-- Vista previa al compartir (WhatsApp, Instagram, redes) -->
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="{{ tienda.nombre }} · Carne fresca para recoger">
+    <meta property="og:description" content="Mira el catálogo de {{ tienda.nombre }} y haz tu pedido para recoger en tienda. 🥩">
+    <meta property="og:image" content="{{ og_img }}">
+    <meta property="og:url" content="{{ url_actual }}">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    {% include "_pwa.html" %}
+    <style>
+      .web-wrap{ max-width:620px; margin:0 auto; padding-bottom:96px; }
+      .web-portada{ width:100%; height:200px; object-fit:cover; display:block; }
+      .web-head{ padding:16px 18px 4px; }
+      .web-head h1{ font-family:"Bricolage Grotesque",sans-serif; font-size:1.9rem; margin:0 0 4px; }
+      .web-meta{ color:var(--gris); font-size:.98rem; }
+      .web-meta a{ color:var(--rojo); font-weight:700; text-decoration:none; }
+      .web-body{ padding:0 18px; }
+      .cta-fija{
+        position:fixed; left:0; right:0; bottom:0; z-index:50;
+        padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));
+        background:linear-gradient(180deg, transparent, var(--fondo) 30%);
+      }
+      .cta-fija .btn-enviar{ display:block; text-align:center; text-decoration:none; max-width:620px; margin:0 auto; }
+      .web-pie{ text-align:center; color:var(--gris); font-size:.85rem; padding:20px; }
+      .web-pie a{ color:var(--gris); }
+    </style>
+</head>
+<body>
+    <header class="topbar">
+        <span class="logo">🥩 {{ tienda.nombre }}</span>
+        <a href="{{ url_for('comprador_entrar') }}" class="salir">Entrar</a>
+    </header>
+
+    <main class="web-wrap">
+        {% if tiene_portada %}
+            <img class="web-portada" src="{{ url_for('portada', tid=tienda.id) }}" alt="{{ tienda.nombre }}">
+        {% endif %}
+
+        <div class="web-head">
+            <h1>{{ tienda.nombre }}</h1>
+            <div class="web-meta">
+                📍 <a href="https://www.google.com/maps/search/?api=1&query={{ tienda.direccion | urlencode }}"
+                      target="_blank" rel="noopener">{{ tienda.direccion }}</a>
+                {% if valoracion.media %} · ⭐ {{ valoracion.media }} ({{ valoracion.n }}){% endif %}
+            </div>
+            {% if horario %}
+                {% set hoy = horario.get(dia_hoy|string) %}
+                <div class="web-meta">🕐 Hoy:
+                    {% if hoy %}{% for f in hoy %}{{ f[0] }}–{{ f[1] }}{% if not loop.last %} y {% endif %}{% endfor %}{% else %}cerrado{% endif %}
+                </div>
+            {% endif %}
+        </div>
+
+        <div class="web-body">
+            {% if not en_horario or not tienda.abierta %}
+                <p class="error">🔴 Ahora mismo cerrada. Puedes mirar el catálogo y, al crear tu cuenta,
+                pedir para recoger dentro del horario.</p>
+            {% endif %}
+            {% for a in avisos %}<p class="banner">📌 {{ a.texto }}</p>{% endfor %}
+            {% if oferta %}<p class="banner">📣 {{ oferta.texto }}</p>{% endif %}
+
+            {% if productos %}
+                {% for cat, items in grupos %}
+                    {% if mostrar_cats %}<div class="section-head sub"><h2>{{ cat }}</h2></div>{% endif %}
+                    <ul class="cards">
+                    {% for p in items %}
+                        {% set u = p.unidad or 'kg' %}
+                        <li class="prod">
+                            <div class="prod-cabecera">
+                                {% if p.id in con_foto %}
+                                    <img class="prod-foto-mini" src="{{ url_for('foto', pid=p.id) }}" alt="{{ p.nombre }}">
+                                {% endif %}
+                                <span class="prod-nombre">{{ p.nombre }}</span>
+                                <span class="estado on">{{ '%.2f'|format(p.precio_kg) }} €/{{ u }}</span>
+                            </div>
+                            <div class="meta">Quedan {{ '%g'|format(p.stock_kg) }} {{ u }}</div>
+                        </li>
+                    {% endfor %}
+                    </ul>
+                {% endfor %}
+            {% else %}
+                <p class="empty">Esta carnicería aún no tiene productos publicados.</p>
+            {% endif %}
+
+            {% if resenas %}
+                <div class="section-head sub"><h2>Opiniones</h2></div>
+                <ul class="cards">
+                {% for r in resenas %}
+                    <li class="card"><div class="card-body">
+                        <div class="cliente">{{ '⭐' * r.estrellas }}</div>
+                        <div class="meta">{{ r.comentario }}</div>
+                        {% if r.tiene_foto %}
+                            <img src="{{ url_for('resena_foto', resena_id=r.id) }}" alt="Foto"
+                                 style="margin-top:8px;width:100%;max-height:220px;object-fit:cover;border-radius:12px;">
+                        {% endif %}
+                        {% if r.respuesta %}<div class="meta" style="margin-top:6px;color:var(--rojo);">↩️ {{ tienda.nombre }}: {{ r.respuesta }}</div>{% endif %}
+                    </div></li>
+                {% endfor %}
+                </ul>
+            {% endif %}
+        </div>
+
+        <p class="web-pie">
+            Hecho con <strong>Pedidos Carnicería</strong> ·
+            <a href="{{ url_for('legal') }}">Aviso legal</a>
+        </p>
+    </main>
+
+    <div class="cta-fija">
+        <a href="{{ url_for('comprador_entrar') }}" class="btn-enviar">🛒 Crear cuenta y pedir</a>
+    </div>
+</body>
+</html>

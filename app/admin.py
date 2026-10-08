@@ -91,11 +91,45 @@ def inicio():
 
 @app.route("/legal")
 def legal():
+    # Si no has puesto tus datos reales (siguen con corchetes), la página sale en
+    # modo "pruebas" sin exponer nombre/DNI: solo un correo de contacto.
+    configurado = not config.LEGAL_TITULAR.startswith("[")
+    email = config.LEGAL_EMAIL if not config.LEGAL_EMAIL.startswith("[") else None
     return render_template(
         "legal.html",
-        titular=config.LEGAL_TITULAR, nif=config.LEGAL_NIF,
-        dir=config.LEGAL_DIR, email=config.LEGAL_EMAIL,
+        configurado=configurado, email=email,
+        titular=config.LEGAL_TITULAR, nif=config.LEGAL_NIF, dir=config.LEGAL_DIR,
         hoy=datetime.now(timezone.utc).strftime("%d/%m/%Y"),
+    )
+
+
+@app.route("/tienda/<int:tid>")
+def tienda_web(tid):
+    """Página PÚBLICA de una carnicería (sin login): para compartir por WhatsApp,
+    Instagram, QR... Cualquiera la ve; para pedir, crea cuenta."""
+    db.revisar_revert(tid)
+    t = db.get_tienda(tid)
+    if not t or not t["activa"]:
+        return redirect(url_for("inicio"))
+    prods = db.get_productos(tid, solo_con_stock=True)
+    grupos_d = {}
+    for p in prods:
+        grupos_d.setdefault(p["categoria"] or "Otros", []).append(p)
+    grupos = sorted(grupos_d.items(), key=lambda kv: (kv[0] == "Otros", kv[0].lower()))
+    base = request.url_root.rstrip("/")
+    og_img = base + (url_for("portada", tid=tid) if db.get_portada(tid)
+                     else url_for("static", filename="icon-512-v2.png"))
+    return render_template(
+        "tienda_web.html",
+        tienda=t, grupos=grupos,
+        mostrar_cats=len(grupos) > 1 or (grupos and grupos[0][0] != "Otros"),
+        productos=prods, con_foto=db.ids_con_foto(tid),
+        resenas=db.get_resenas(tid, 8), valoracion=db.media_valoracion(tid),
+        avisos=db.get_avisos(tid, 5), oferta=db.ultima_oferta(tid),
+        en_horario=db.esta_en_horario(t), horario=db.get_horario(t),
+        dia_hoy=db._ahora_local().weekday(),
+        tiene_portada=db.get_portada(tid) is not None,
+        og_img=og_img, url_actual=base + url_for("tienda_web", tid=tid),
     )
 
 
@@ -1387,7 +1421,7 @@ def qr_tienda():
     import io
     from flask import Response
     import qrcode
-    url = request.url_root.rstrip("/") + url_for("tienda_publica", tid=session["tienda_id"])
+    url = request.url_root.rstrip("/") + url_for("tienda_web", tid=session["tienda_id"])
     img = qrcode.make(url)
     buf = io.BytesIO()
     img.save(buf, format="PNG")
