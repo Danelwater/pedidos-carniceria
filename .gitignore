@@ -11,3 +11,4 @@ venv/
 # copias/backups locales
 carniceria_backup_singletenant.db
 carniceria_pre_saas.db
+.claude/

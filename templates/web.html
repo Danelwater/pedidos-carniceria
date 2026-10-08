@@ -52,55 +52,50 @@
   .nav-links a:hover{color:var(--ink)}
   nav .btn{padding:10px 18px;font-size:.9rem}
   @media(max-width:820px){.nav-links a:not(.btn){display:none}}
+  @media(max-width:560px){nav .wrap{height:58px}.brand .b{font-size:.98rem}.brand span:first-child{font-size:1.15rem}
+    nav .btn{padding:9px 14px;font-size:.84rem}}
 
-  /* ===== INTRO cinematográfico: solo chuletas -> se abre ===== */
-  .intro{height:300vh;position:relative}
-  .stage{position:sticky;top:0;height:100vh;overflow:hidden;display:grid;place-items:center;background:#0c0806}
-  /* fondo que cambia detras de la carne */
-  .stage-bg{position:absolute;inset:-10%;background:url("{{ url_for('static', filename='tabla.jpg') }}") center/cover;
-    filter:blur(18px) brightness(.4) saturate(.85);transform:scale(1.14);will-change:transform,opacity}
-  .bg-tint{position:absolute;inset:0;pointer-events:none;
-    background:linear-gradient(120deg,rgba(95,14,10,.55),rgba(10,6,5,.12) 48%,rgba(10,6,5,.66))}
-  /* foto a pantalla completa para el final (tras rotar) */
-  .hero-full{position:absolute;inset:-8%;opacity:0;
-    background:url("{{ url_for('static', filename='hero-carne.jpg') }}") center 40%/cover;will-change:transform,opacity}
-  .stage .side{position:absolute;inset:0;pointer-events:none;opacity:0;
-    background:linear-gradient(95deg,rgba(10,6,5,.92) 0%,rgba(10,6,5,.6) 36%,transparent 70%)}
-  .stage .light{position:absolute;inset:0;pointer-events:none;mix-blend-mode:soft-light;opacity:.85;z-index:3;
-    background:radial-gradient(300px 300px at var(--mx,60%) var(--my,45%),rgba(255,228,198,.55),transparent 66%)}
-  /* la carne 3D (una pieza con grosor: cara de carne + cantos de grasa) */
-  .meat-wrap{position:relative;z-index:2;perspective:1500px;will-change:opacity,transform}
-  .meat{--w:460px;--h:300px;--d:84px;position:relative;width:var(--w);height:var(--h);transform-style:preserve-3d;
-    transform:rotateY(var(--rot,-58deg)) rotateX(var(--rx,-5deg));filter:drop-shadow(18px 40px 46px rgba(0,0,0,.6))}
-  .cara{position:absolute;top:50%;left:50%}
-  .frente{width:var(--w);height:var(--h);margin:calc(var(--h)/-2) 0 0 calc(var(--w)/-2);backface-visibility:hidden;
-    transform:translateZ(calc(var(--d)/2));background:url("{{ url_for('static', filename='hero-carne.jpg') }}") center/cover;
-    border-radius:10px;box-shadow:inset 0 0 50px rgba(0,0,0,.3)}
-  .detras{width:var(--w);height:var(--h);margin:calc(var(--h)/-2) 0 0 calc(var(--w)/-2);backface-visibility:hidden;
-    transform:rotateY(180deg) translateZ(calc(var(--d)/2));background:#2a1a12;border-radius:10px}
-  .izq,.der{width:var(--d);height:var(--h);margin:calc(var(--h)/-2) 0 0 calc(var(--d)/-2);
-    background:linear-gradient(180deg,#efe0c5,#f7ead2 26%,#e6caa4 54%,#d6af82)}
-  .izq{transform:rotateY(-90deg) translateZ(calc(var(--w)/2))}
-  .der{transform:rotateY(90deg) translateZ(calc(var(--w)/2))}
-  .arriba,.abajo{width:var(--w);height:var(--d);margin:calc(var(--d)/-2) 0 0 calc(var(--w)/-2);
-    background:linear-gradient(90deg,#e6caa4,#f3e4cc,#dbbc96)}
-  .arriba{transform:rotateX(90deg) translateZ(calc(var(--h)/2))}
-  .abajo{transform:rotateX(-90deg) translateZ(calc(var(--h)/2))}
-  @media(max-width:560px){.meat{--w:300px;--h:200px;--d:36px}}
-  .intro-txt{position:relative;z-index:3;width:100%;max-width:1120px;padding:0 24px}
+  /* ===== INTRO: la carne (recorte) ROTA de canto a de frente; el FONDO cambia ===== */
+  .intro{height:320vh;position:relative}
+  .stage{position:sticky;top:0;height:100vh;overflow:hidden;background:#0c0806}
+  /* fondos reales que se van turnando detras de la carne (NO rotan) */
+  .scene{position:absolute;inset:0;overflow:hidden;z-index:0}
+  .bgph{position:absolute;inset:-8%;background-size:cover;background-position:center;opacity:0;
+    filter:blur(13px) brightness(.58) saturate(1.05);transform:scale(1.12);will-change:opacity,transform}
+  .bg-tint{position:absolute;inset:0;z-index:1;pointer-events:none;
+    background:linear-gradient(to bottom,rgba(8,5,4,.16) 0%,rgba(8,5,4,.04) 32%,rgba(8,5,4,.5) 76%,rgba(8,5,4,.92) 100%),
+               radial-gradient(125% 95% at 50% 34%,transparent,rgba(8,5,4,.34) 72%),
+               linear-gradient(120deg,rgba(120,18,12,.34),transparent 50%)}
+  /* la PIEZA de carne recortada, con grosor real (canto de grasa) */
+  .meat-wrap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2;perspective:1600px;
+    will-change:transform,opacity;filter:drop-shadow(26px 42px 40px rgba(0,0,0,.62))}
+  .meat{--w:clamp(250px,42vw,500px);--d:66px;width:var(--w);aspect-ratio:600/550;position:relative;
+    transform-style:preserve-3d;transform:rotateY(var(--rot,-58deg)) rotateX(var(--rx,-4deg))}
+  .meat .ly{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+  .meat .face{background:url("{{ url_for('static', filename='carne-recorte.png') }}") center/contain no-repeat}
+  .meat .side{background:
+      linear-gradient(177deg,#ecdcbb 0%,#e0cb9f 22%,#d0b383 48%,#bd9a66 74%,#9c7747 100%),
+      linear-gradient(92deg,rgba(255,250,235,.22),transparent 34%,transparent 66%,rgba(74,44,22,.45));
+    background-blend-mode:multiply;background-size:100% 100%;
+    -webkit-mask:url("{{ url_for('static', filename='carne-recorte.png') }}") center/contain no-repeat;
+            mask:url("{{ url_for('static', filename='carne-recorte.png') }}") center/contain no-repeat}
+  @media(max-width:560px){.meat{--d:42px}}
+  .light{position:absolute;inset:0;pointer-events:none;mix-blend-mode:soft-light;opacity:.8;z-index:3;
+    background:radial-gradient(320px 320px at var(--mx,58%) var(--my,42%),rgba(255,230,200,.6),transparent 66%)}
+  .intro-txt{position:absolute;left:0;right:0;bottom:5.5vh;z-index:4;margin:0 auto;max-width:1120px;padding:0 24px;text-align:center}
   .intro-txt .eyebrow{opacity:0;transform:translateY(12px)}
-  .intro-txt h1{font-size:clamp(3rem,7.4vw,6rem);margin:0 0 20px;text-shadow:0 8px 34px rgba(0,0,0,.6);
+  .intro-txt h1{font-size:clamp(2.5rem,6vw,4.7rem);margin:0 0 15px;text-shadow:0 8px 34px rgba(0,0,0,.72);
     opacity:0;transform:translateY(26px)}
   .intro-txt h1 .hl{color:var(--red)}
-  .intro-txt .sub{font-size:1.2rem;color:#ecdccf;max-width:36ch;margin:0 0 30px;text-shadow:0 2px 14px rgba(0,0,0,.65);
+  .intro-txt .sub{font-size:1.12rem;color:#ecdccf;max-width:40ch;margin:0 auto 24px;text-shadow:0 2px 14px rgba(0,0,0,.72);
     opacity:0;transform:translateY(26px)}
   .intro-txt .cta-row{opacity:0;transform:translateY(26px)}
-  .cta-row{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
-  .trust{margin-top:20px;font-size:.9rem;color:var(--faint);display:flex;gap:8px;flex-wrap:wrap;opacity:0}
+  .cta-row{display:flex;gap:14px;flex-wrap:wrap;align-items:center;justify-content:center}
+  .trust{margin-top:20px;font-size:.9rem;color:var(--faint);display:flex;gap:8px;flex-wrap:wrap;opacity:0;justify-content:center}
   .trust b{color:var(--fat);font-weight:600}
   .eyebrow{display:inline-flex;align-items:center;gap:9px;font-size:.74rem;letter-spacing:.22em;color:var(--red);
     background:rgba(230,64,47,.1);border:1px solid rgba(230,64,47,.25);padding:7px 14px;border-radius:999px;margin-bottom:22px}
-  .cue{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);z-index:3;color:#e7d8cd;
+  .cue{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);z-index:4;color:#e7d8cd;
     font-size:.72rem;letter-spacing:.24em;display:flex;flex-direction:column;align-items:center;gap:6px;text-shadow:0 2px 10px #000}
   .cue .ar{font-size:1.1rem;animation:bob 1.5s ease-in-out infinite}
   @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(7px)}}
@@ -191,8 +186,9 @@
 
   @media(max-width:880px){.intro-txt .sub{margin-inline:0}}
   @media(prefers-reduced-motion:reduce){*{animation:none!important}.reveal{opacity:1;transform:none}
+    .intro{height:100vh}
     .intro-txt .eyebrow,.intro-txt h1,.intro-txt .sub,.intro-txt .cta-row,.trust{opacity:1!important;transform:none!important}
-    .meat{--rot:0deg} .hero-full{opacity:1} .stage .side{opacity:1} .stage-bg{opacity:0}}
+    .meat{--rot:-22deg;--rx:-3deg} #bg3{opacity:1} .cue{display:none}}
 </style>
 </head>
 <body>
@@ -210,17 +206,15 @@
 <!-- INTRO -->
 <section class="intro" id="intro">
   <div class="stage" id="stage">
-    <div class="stage-bg" id="bg"></div>
+    <div class="scene" id="scene">
+      <div class="bgph" id="bg1" style="background-image:url('{{ url_for('static', filename='tabla.jpg') }}')"></div>
+      <div class="bgph" id="bg2" style="background-image:url('{{ url_for('static', filename='filete.jpg') }}')"></div>
+      <div class="bgph" id="bg3" style="background-image:url('{{ url_for('static', filename='corte.jpg') }}')"></div>
+    </div>
     <div class="bg-tint"></div>
     <div class="meat-wrap" id="meatWrap">
-      <div class="meat" id="meat">
-        <div class="cara frente"></div><div class="cara detras"></div>
-        <div class="cara izq"></div><div class="cara der"></div>
-        <div class="cara arriba"></div><div class="cara abajo"></div>
-      </div>
+      <div class="meat" id="meat"></div>
     </div>
-    <div class="hero-full" id="full"></div>
-    <div class="side"></div>
     <div class="light" id="light"></div>
     <div class="intro-txt">
       <span class="eyebrow mono" id="i-eye">PARA CARNICERÍAS Y CADENAS</span>
@@ -230,7 +224,6 @@
         <a class="btn btn-primary" href="{{ url_for('comprar') }}">Probar gratis →</a>
         <a class="btn btn-ghost" href="#ventajas">Ver cómo funciona</a>
       </div>
-      <div class="trust mono" id="i-trust"><span>Alta en <b>2 minutos</b></span><span>·</span><span>Gratis con <b>INVITADO</b></span></div>
     </div>
     <div class="cue" id="cue"><span>DESLIZA</span><span class="ar">↓</span></div>
   </div>
@@ -393,16 +386,41 @@
     });
   }
 
+  // ---- construir la PIEZA de carne con grosor (capas que siguen la silueta) ----
+  var meat=document.getElementById('meat');
+  (function(){
+    var D=parseFloat(getComputedStyle(meat).getPropertyValue('--d'))||80;
+    var N=(innerWidth<560)?12:22;
+    var f=document.createDocumentFragment();
+    for(var i=0;i<N;i++){
+      var z=-D/2 + D*(i/(N-1));
+      var s=document.createElement('div'); s.className='ly side';
+      // el fondo del grosor va mas oscuro -> da volumen (como grasa curvada)
+      var b=(0.5 + 0.5*(i/(N-1))).toFixed(3);
+      s.style.transform='translateZ('+z.toFixed(2)+'px)';
+      s.style.filter='brightness('+b+')';
+      f.appendChild(s);
+    }
+    var back=document.createElement('div'); back.className='ly face';
+    back.style.transform='translateZ('+(-D/2).toFixed(2)+'px) rotateY(180deg)';
+    back.style.filter='brightness(.4) saturate(.7)';
+    f.appendChild(back);
+    var face=document.createElement('div'); face.className='ly face';
+    face.style.transform='translateZ('+(D/2).toFixed(2)+'px)';
+    f.appendChild(face);
+    meat.appendChild(f);
+  })();
+
   // Intro + parallax (un solo bucle)
   var stage=document.getElementById('stage'), intro=document.getElementById('intro'),
-      bg=document.getElementById('bg'), full=document.getElementById('full'),
-      meat=document.getElementById('meat'), meatWrap=document.getElementById('meatWrap'),
-      side=document.querySelector('.stage .side'), light=document.getElementById('light'),
-      cue=document.getElementById('cue'), finalImg=document.getElementById('finalImg');
+      meatWrap=document.getElementById('meatWrap'), light=document.getElementById('light'),
+      cue=document.getElementById('cue'), finalImg=document.getElementById('finalImg'),
+      txt=document.querySelector('.intro-txt'),
+      bg1=document.getElementById('bg1'), bg2=document.getElementById('bg2'), bg3=document.getElementById('bg3');
   var eye=document.getElementById('i-eye'),h1=document.getElementById('i-h1'),sub=document.getElementById('i-sub'),
-      cta=document.getElementById('i-cta'),trust=document.getElementById('i-trust');
+      cta=document.getElementById('i-cta');
   var bands=[].slice.call(document.querySelectorAll('.band .bimg'));
-  var mx=.5,my=.45,cmx=.5,cmy=.45;
+  var mx=.5,my=.42,cmx=.5,cmy=.42;
   if(!reduce){
     stage.addEventListener('pointermove',function(e){var r=stage.getBoundingClientRect();
       mx=(e.clientX-r.left)/r.width; my=(e.clientY-r.top)/r.height;
@@ -411,7 +429,7 @@
   }
   function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
   function seg(p,a,b){return clamp((p-a)/(b-a),0,1);}
-  function appear(el,p,start){var k=seg(p,start,start+.14);el.style.opacity=k;el.style.transform='translateY('+((1-k)*26)+'px)';}
+  function appear(el,p,start){var k=seg(p,start,start+.14);el.style.opacity=k.toFixed(2);el.style.transform='translateY('+((1-k)*26).toFixed(1)+'px)';}
   var vh=innerHeight; addEventListener('resize',function(){vh=innerHeight;});
   function loop(){
     var sy=scrollY||0;
@@ -419,21 +437,22 @@
     var len=intro.offsetHeight-vh, p=clamp(sy/(len||1),0,1);
     cmx+=(mx-cmx)*.07; cmy+=(my-cmy)*.07;
     if(!reduce){
-      // FASE A: la carne rota de canto (grasa, ~-58º) a de frente (0º)
-      var rot = -58 + seg(p,0,.60)*58;
+      // FASE 1 (p 0-.5): la carne rota de canto (grasa, -58º) a de frente (0º), centrada
+      var rot = -58 + seg(p,0,.5)*58;
       meat.style.setProperty('--rot', rot.toFixed(1)+'deg');
-      meat.style.setProperty('--rx', (-6 + (cmy-.5)*-10).toFixed(1)+'deg');
-      // el fondo borroso cambia/desvanece; la carne se funde en la foto a pantalla completa
-      var fade=seg(p,.60,.9);
-      meatWrap.style.opacity=(1-fade).toFixed(2);
-      meatWrap.style.transform='translateY('+(-fade*28).toFixed(1)+'px) scale('+(1+fade*.35).toFixed(3)+')';
-      full.style.opacity=fade.toFixed(2);
-      full.style.transform='translate3d('+((cmx-.5)*-22).toFixed(1)+'px,'+((cmy-.5)*-12 + p*34).toFixed(1)+'px,0) scale('+(1.03+fade*.06).toFixed(3)+')';
-      bg.style.opacity=(1-seg(p,.5,.85)).toFixed(2);
-      side.style.opacity=seg(p,.66,.9).toFixed(2);
+      meat.style.setProperty('--rx', (-4 + (cmy-.5)*-8).toFixed(1)+'deg');
+      // FASE 2 (p .5-.8): la carne sube/encoge arriba; el texto esta anclado abajo
+      var settle=seg(p,.5,.8);
+      meatWrap.style.transform='translate(-50%,-50%) translateY('+(-settle*vh*0.16).toFixed(0)+'px) scale('+(1-settle*0.45).toFixed(3)+')';
+      // el FONDO va cambiando: tabla -> filete -> corte (no rota)
+      var o1=(1-seg(p,.16,.4)),
+          o2=seg(p,.18,.42)*(1-seg(p,.5,.72)),
+          o3=seg(p,.5,.74);
+      bg1.style.opacity=o1.toFixed(2); bg2.style.opacity=o2.toFixed(2); bg3.style.opacity=o3.toFixed(2);
+      var tb='scale('+(1.12+p*0.12).toFixed(3)+') translate3d('+((cmx-.5)*-14).toFixed(1)+'px,'+((cmy-.5)*-10).toFixed(1)+'px,0)';
+      bg1.style.transform=bg2.style.transform=bg3.style.transform=tb;
       // el texto aparece DESPUÉS de rotar, al ritmo del scroll
-      appear(eye,p,.70);appear(h1,p,.76);appear(sub,p,.85);appear(cta,p,.92);
-      trust.style.opacity=seg(p,.95,1).toFixed(2);
+      appear(eye,p,.52);appear(h1,p,.57);appear(sub,p,.64);appear(cta,p,.70);
       cue.style.opacity=clamp(1-p*9,0,1);
       // parallax de las bandas de foto reales
       for(var i=0;i<bands.length;i++){var b=bands[i],r=b.parentElement.getBoundingClientRect();
