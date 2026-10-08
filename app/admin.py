@@ -89,6 +89,17 @@ def inicio():
     return render_template("inicio.html")
 
 
+@app.route("/como-funciona")
+def como_funciona():
+    return render_template("como_funciona.html")
+
+
+@app.route("/web")
+def web():
+    """Web de presentación/venta del producto (para carnicerías)."""
+    return render_template("web.html")
+
+
 @app.route("/legal")
 def legal():
     # Si no has puesto tus datos reales (siguen con corchetes), la página sale en
