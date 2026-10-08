@@ -61,9 +61,8 @@
     transform:scale(1.04);will-change:transform}
   .stage .light{position:absolute;inset:0;pointer-events:none;mix-blend-mode:soft-light;opacity:.9;
     background:radial-gradient(300px 300px at var(--mx,70%) var(--my,42%),rgba(255,228,198,.6),transparent 66%)}
-  .stage .vignette{position:absolute;inset:0;pointer-events:none;
-    background:radial-gradient(circle at 50% 44%,transparent var(--hole,22%),rgba(8,5,4,.97) calc(var(--hole,22%) + 20%))}
-  .stage .grain{position:absolute;inset:0;pointer-events:none;opacity:.05;background-image:radial-gradient(#fff 1px,transparent 1px);background-size:3px 3px}
+  .stage .darken{position:absolute;inset:0;pointer-events:none;background:#080504;opacity:var(--dark,.72)}
+  .stage .frame{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 200px 55px rgba(8,5,4,.8)}
   .stage .side{position:absolute;inset:0;pointer-events:none;
     background:linear-gradient(95deg,rgba(10,6,5,.9) 0%,rgba(10,6,5,.5) 34%,transparent 66%)}
   .intro-txt{position:relative;z-index:3;width:100%;max-width:1120px;padding:0 24px}
@@ -171,7 +170,7 @@
   @media(max-width:880px){.intro-txt .sub{margin-inline:0}}
   @media(prefers-reduced-motion:reduce){*{animation:none!important}.reveal{opacity:1;transform:none}
     .intro-txt .eyebrow,.intro-txt h1,.intro-txt .sub,.intro-txt .cta-row,.trust{opacity:1!important;transform:none!important}
-    .stage .vignette{--hole:140%}}
+    .stage .darken{--dark:.2}}
 </style>
 </head>
 <body>
@@ -192,8 +191,8 @@
     <div class="photo" id="photo"></div>
     <div class="side"></div>
     <div class="light" id="light"></div>
-    <div class="vignette" id="vignette"></div>
-    <div class="grain"></div>
+    <div class="darken" id="vignette"></div>
+    <div class="frame"></div>
     <div class="intro-txt">
       <span class="eyebrow mono" id="i-eye">PARA CARNICERÍAS Y CADENAS</span>
       <h1 class="display" id="i-h1">Vende carne<br>con la <span class="hl">persiana</span> bajada.</h1>
@@ -394,8 +393,8 @@
     // foto: zoom + parallax raton
     var scale=1.04 + p*0.42;
     photo.style.transform='translate3d('+((cmx-.5)*-26).toFixed(1)+'px,'+((cmy-.5)*-16).toFixed(1)+'px,0) scale('+scale.toFixed(3)+')';
-    // vignette: se abre de 22% a 160%
-    vig.style.setProperty('--hole',(22+p*150).toFixed(1)+'%');
+    // la "luz sube": de oscuro (.72) a casi claro (.12)
+    vig.style.setProperty('--dark', clamp(.72 - p*.6, .12, .72).toFixed(2));
     // texto aparece segun progreso
     appear(eye,p,.08);appear(h1,p,.16);appear(sub,p,.28);appear(cta,p,.4);
     trust.style.opacity=clamp((p-.5)/.2,0,1);
