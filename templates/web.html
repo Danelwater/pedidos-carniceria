@@ -54,17 +54,39 @@
   @media(max-width:820px){.nav-links a:not(.btn){display:none}}
 
   /* ===== INTRO cinematográfico: solo chuletas -> se abre ===== */
-  .intro{height:240vh;position:relative}
-  .stage{position:sticky;top:0;height:100vh;overflow:hidden;display:grid;place-items:center}
-  .stage .photo{position:absolute;inset:-12%;
-    background:url("{{ url_for('static', filename='hero-carne.jpg') }}") center 40%/cover no-repeat;
-    transform:scale(1.04);will-change:transform}
-  .stage .light{position:absolute;inset:0;pointer-events:none;mix-blend-mode:soft-light;opacity:.9;
-    background:radial-gradient(300px 300px at var(--mx,70%) var(--my,42%),rgba(255,228,198,.6),transparent 66%)}
-  .stage .darken{position:absolute;inset:0;pointer-events:none;background:#080504;opacity:var(--dark,.72)}
-  .stage .frame{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 200px 55px rgba(8,5,4,.8)}
-  .stage .side{position:absolute;inset:0;pointer-events:none;
-    background:linear-gradient(95deg,rgba(10,6,5,.9) 0%,rgba(10,6,5,.5) 34%,transparent 66%)}
+  .intro{height:300vh;position:relative}
+  .stage{position:sticky;top:0;height:100vh;overflow:hidden;display:grid;place-items:center;background:#0c0806}
+  /* fondo que cambia detras de la carne */
+  .stage-bg{position:absolute;inset:-10%;background:url("{{ url_for('static', filename='tabla.jpg') }}") center/cover;
+    filter:blur(18px) brightness(.4) saturate(.85);transform:scale(1.14);will-change:transform,opacity}
+  .bg-tint{position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(120deg,rgba(95,14,10,.55),rgba(10,6,5,.12) 48%,rgba(10,6,5,.66))}
+  /* foto a pantalla completa para el final (tras rotar) */
+  .hero-full{position:absolute;inset:-8%;opacity:0;
+    background:url("{{ url_for('static', filename='hero-carne.jpg') }}") center 40%/cover;will-change:transform,opacity}
+  .stage .side{position:absolute;inset:0;pointer-events:none;opacity:0;
+    background:linear-gradient(95deg,rgba(10,6,5,.92) 0%,rgba(10,6,5,.6) 36%,transparent 70%)}
+  .stage .light{position:absolute;inset:0;pointer-events:none;mix-blend-mode:soft-light;opacity:.85;z-index:3;
+    background:radial-gradient(300px 300px at var(--mx,60%) var(--my,45%),rgba(255,228,198,.55),transparent 66%)}
+  /* la carne 3D (una pieza con grosor: cara de carne + cantos de grasa) */
+  .meat-wrap{position:relative;z-index:2;perspective:1500px;will-change:opacity,transform}
+  .meat{--w:460px;--h:300px;--d:84px;position:relative;width:var(--w);height:var(--h);transform-style:preserve-3d;
+    transform:rotateY(var(--rot,-58deg)) rotateX(var(--rx,-5deg));filter:drop-shadow(18px 40px 46px rgba(0,0,0,.6))}
+  .cara{position:absolute;top:50%;left:50%}
+  .frente{width:var(--w);height:var(--h);margin:calc(var(--h)/-2) 0 0 calc(var(--w)/-2);backface-visibility:hidden;
+    transform:translateZ(calc(var(--d)/2));background:url("{{ url_for('static', filename='hero-carne.jpg') }}") center/cover;
+    border-radius:10px;box-shadow:inset 0 0 50px rgba(0,0,0,.3)}
+  .detras{width:var(--w);height:var(--h);margin:calc(var(--h)/-2) 0 0 calc(var(--w)/-2);backface-visibility:hidden;
+    transform:rotateY(180deg) translateZ(calc(var(--d)/2));background:#2a1a12;border-radius:10px}
+  .izq,.der{width:var(--d);height:var(--h);margin:calc(var(--h)/-2) 0 0 calc(var(--d)/-2);
+    background:linear-gradient(180deg,#efe0c5,#f7ead2 26%,#e6caa4 54%,#d6af82)}
+  .izq{transform:rotateY(-90deg) translateZ(calc(var(--w)/2))}
+  .der{transform:rotateY(90deg) translateZ(calc(var(--w)/2))}
+  .arriba,.abajo{width:var(--w);height:var(--d);margin:calc(var(--d)/-2) 0 0 calc(var(--w)/-2);
+    background:linear-gradient(90deg,#e6caa4,#f3e4cc,#dbbc96)}
+  .arriba{transform:rotateX(90deg) translateZ(calc(var(--h)/2))}
+  .abajo{transform:rotateX(-90deg) translateZ(calc(var(--h)/2))}
+  @media(max-width:560px){.meat{--w:300px;--h:200px;--d:36px}}
   .intro-txt{position:relative;z-index:3;width:100%;max-width:1120px;padding:0 24px}
   .intro-txt .eyebrow{opacity:0;transform:translateY(12px)}
   .intro-txt h1{font-size:clamp(3rem,7.4vw,6rem);margin:0 0 20px;text-shadow:0 8px 34px rgba(0,0,0,.6);
@@ -170,7 +192,7 @@
   @media(max-width:880px){.intro-txt .sub{margin-inline:0}}
   @media(prefers-reduced-motion:reduce){*{animation:none!important}.reveal{opacity:1;transform:none}
     .intro-txt .eyebrow,.intro-txt h1,.intro-txt .sub,.intro-txt .cta-row,.trust{opacity:1!important;transform:none!important}
-    .stage .darken{--dark:.2}}
+    .meat{--rot:0deg} .hero-full{opacity:1} .stage .side{opacity:1} .stage-bg{opacity:0}}
 </style>
 </head>
 <body>
@@ -188,11 +210,18 @@
 <!-- INTRO -->
 <section class="intro" id="intro">
   <div class="stage" id="stage">
-    <div class="photo" id="photo"></div>
+    <div class="stage-bg" id="bg"></div>
+    <div class="bg-tint"></div>
+    <div class="meat-wrap" id="meatWrap">
+      <div class="meat" id="meat">
+        <div class="cara frente"></div><div class="cara detras"></div>
+        <div class="cara izq"></div><div class="cara der"></div>
+        <div class="cara arriba"></div><div class="cara abajo"></div>
+      </div>
+    </div>
+    <div class="hero-full" id="full"></div>
     <div class="side"></div>
     <div class="light" id="light"></div>
-    <div class="darken" id="vignette"></div>
-    <div class="frame"></div>
     <div class="intro-txt">
       <span class="eyebrow mono" id="i-eye">PARA CARNICERÍAS Y CADENAS</span>
       <h1 class="display" id="i-h1">Vende carne<br>con la <span class="hl">persiana</span> bajada.</h1>
@@ -366,12 +395,14 @@
 
   // Intro + parallax (un solo bucle)
   var stage=document.getElementById('stage'), intro=document.getElementById('intro'),
-      photo=document.getElementById('photo'), light=document.getElementById('light'), vig=document.getElementById('vignette'),
+      bg=document.getElementById('bg'), full=document.getElementById('full'),
+      meat=document.getElementById('meat'), meatWrap=document.getElementById('meatWrap'),
+      side=document.querySelector('.stage .side'), light=document.getElementById('light'),
       cue=document.getElementById('cue'), finalImg=document.getElementById('finalImg');
   var eye=document.getElementById('i-eye'),h1=document.getElementById('i-h1'),sub=document.getElementById('i-sub'),
       cta=document.getElementById('i-cta'),trust=document.getElementById('i-trust');
   var bands=[].slice.call(document.querySelectorAll('.band .bimg'));
-  var mx=.5,my=.42,cmx=.5,cmy=.42;
+  var mx=.5,my=.45,cmx=.5,cmy=.45;
   if(!reduce){
     stage.addEventListener('pointermove',function(e){var r=stage.getBoundingClientRect();
       mx=(e.clientX-r.left)/r.width; my=(e.clientY-r.top)/r.height;
@@ -379,30 +410,36 @@
     });
   }
   function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
-  function appear(el,p,start){var k=clamp((p-start)/.18,0,1);el.style.opacity=k;el.style.transform='translateY('+((1-k)*26)+'px)';}
-  var vh=innerHeight;
-  addEventListener('resize',function(){vh=innerHeight;});
+  function seg(p,a,b){return clamp((p-a)/(b-a),0,1);}
+  function appear(el,p,start){var k=seg(p,start,start+.14);el.style.opacity=k;el.style.transform='translateY('+((1-k)*26)+'px)';}
+  var vh=innerHeight; addEventListener('resize',function(){vh=innerHeight;});
   function loop(){
     var sy=scrollY||0;
     nav.classList.toggle('solid', sy>80);
-    // progreso del intro (0..1) sobre la altura extra
-    var len=intro.offsetHeight-vh;
-    var p=clamp(sy/(len||1),0,1);
-    // suaviza el raton
+    var len=intro.offsetHeight-vh, p=clamp(sy/(len||1),0,1);
     cmx+=(mx-cmx)*.07; cmy+=(my-cmy)*.07;
-    // foto: zoom + parallax raton
-    var scale=1.04 + p*0.42;
-    photo.style.transform='translate3d('+((cmx-.5)*-26).toFixed(1)+'px,'+((cmy-.5)*-16).toFixed(1)+'px,0) scale('+scale.toFixed(3)+')';
-    // la "luz sube": de oscuro (.72) a casi claro (.12)
-    vig.style.setProperty('--dark', clamp(.72 - p*.6, .12, .72).toFixed(2));
-    // texto aparece segun progreso
-    appear(eye,p,.08);appear(h1,p,.16);appear(sub,p,.28);appear(cta,p,.4);
-    trust.style.opacity=clamp((p-.5)/.2,0,1);
-    cue.style.opacity=clamp(1-p*6,0,1);
-    // parallax bandas de foto
-    for(var i=0;i<bands.length;i++){var b=bands[i],r=b.parentElement.getBoundingClientRect();
-      var off=(r.top+r.height/2-vh/2)*-0.12; b.style.transform='translateY('+off.toFixed(1)+'px)';}
-    if(finalImg){var fr=finalImg.parentElement.getBoundingClientRect();finalImg.style.transform='translateY('+((fr.top+fr.height/2-vh/2)*-0.1).toFixed(1)+'px)';}
+    if(!reduce){
+      // FASE A: la carne rota de canto (grasa, ~-58º) a de frente (0º)
+      var rot = -58 + seg(p,0,.60)*58;
+      meat.style.setProperty('--rot', rot.toFixed(1)+'deg');
+      meat.style.setProperty('--rx', (-6 + (cmy-.5)*-10).toFixed(1)+'deg');
+      // el fondo borroso cambia/desvanece; la carne se funde en la foto a pantalla completa
+      var fade=seg(p,.60,.9);
+      meatWrap.style.opacity=(1-fade).toFixed(2);
+      meatWrap.style.transform='translateY('+(-fade*28).toFixed(1)+'px) scale('+(1+fade*.35).toFixed(3)+')';
+      full.style.opacity=fade.toFixed(2);
+      full.style.transform='translate3d('+((cmx-.5)*-22).toFixed(1)+'px,'+((cmy-.5)*-12 + p*34).toFixed(1)+'px,0) scale('+(1.03+fade*.06).toFixed(3)+')';
+      bg.style.opacity=(1-seg(p,.5,.85)).toFixed(2);
+      side.style.opacity=seg(p,.66,.9).toFixed(2);
+      // el texto aparece DESPUÉS de rotar, al ritmo del scroll
+      appear(eye,p,.70);appear(h1,p,.76);appear(sub,p,.85);appear(cta,p,.92);
+      trust.style.opacity=seg(p,.95,1).toFixed(2);
+      cue.style.opacity=clamp(1-p*9,0,1);
+      // parallax de las bandas de foto reales
+      for(var i=0;i<bands.length;i++){var b=bands[i],r=b.parentElement.getBoundingClientRect();
+        b.style.transform='translateY('+((r.top+r.height/2-vh/2)*-0.12).toFixed(1)+'px)';}
+      if(finalImg){var fr=finalImg.parentElement.getBoundingClientRect();finalImg.style.transform='translateY('+((fr.top+fr.height/2-vh/2)*-0.1).toFixed(1)+'px)';}
+    }
     requestAnimationFrame(loop);
   }
   loop();
