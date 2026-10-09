@@ -69,17 +69,18 @@
   /* la PIEZA de carne recortada, con grosor real (canto de grasa) */
   .meat-wrap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2;perspective:1600px;
     will-change:transform,opacity;filter:drop-shadow(26px 42px 40px rgba(0,0,0,.62))}
-  .meat{--w:clamp(250px,42vw,500px);--d:66px;width:var(--w);aspect-ratio:600/550;position:relative;
-    transform-style:preserve-3d;transform:rotateY(var(--rot,-58deg)) rotateX(var(--rx,-4deg))}
+  .meat{--w:clamp(250px,42vw,500px);--d:108px;width:var(--w);aspect-ratio:600/550;position:relative;
+    transform-style:preserve-3d;transform:rotateY(var(--rot,-82deg)) rotateX(var(--rx,-3deg))}
   .meat .ly{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden}
   .meat .face{background:url("{{ url_for('static', filename='carne-recorte.png') }}") center/contain no-repeat}
+  /* el CANTO con textura de carne REAL (sacada de la propia foto) + sombreado */
   .meat .side{background:
-      linear-gradient(177deg,#ecdcbb 0%,#e0cb9f 22%,#d0b383 48%,#bd9a66 74%,#9c7747 100%),
-      linear-gradient(92deg,rgba(255,250,235,.22),transparent 34%,transparent 66%,rgba(74,44,22,.45));
-    background-blend-mode:multiply;background-size:100% 100%;
+      linear-gradient(180deg,rgba(255,250,240,.12),transparent 26%,transparent 68%,rgba(40,16,8,.55)),
+      url("{{ url_for('static', filename='carne-canto.jpg') }}") center/cover;
+    background-blend-mode:multiply,normal;
     -webkit-mask:url("{{ url_for('static', filename='carne-recorte.png') }}") center/contain no-repeat;
             mask:url("{{ url_for('static', filename='carne-recorte.png') }}") center/contain no-repeat}
-  @media(max-width:560px){.meat{--d:42px}}
+  @media(max-width:560px){.meat{--d:62px}}
   .light{position:absolute;inset:0;pointer-events:none;mix-blend-mode:soft-light;opacity:.8;z-index:3;
     background:radial-gradient(320px 320px at var(--mx,58%) var(--my,42%),rgba(255,230,200,.6),transparent 66%)}
   .intro-txt{position:absolute;left:0;right:0;bottom:5.5vh;z-index:4;margin:0 auto;max-width:1120px;padding:0 24px;text-align:center}
@@ -389,8 +390,8 @@
   // ---- construir la PIEZA de carne con grosor (capas que siguen la silueta) ----
   var meat=document.getElementById('meat');
   (function(){
-    var D=parseFloat(getComputedStyle(meat).getPropertyValue('--d'))||80;
-    var N=(innerWidth<560)?12:22;
+    var D=parseFloat(getComputedStyle(meat).getPropertyValue('--d'))||108;
+    var N=(innerWidth<560)?18:34;
     var f=document.createDocumentFragment();
     for(var i=0;i<N;i++){
       var z=-D/2 + D*(i/(N-1));
@@ -399,6 +400,9 @@
       var b=(0.5 + 0.5*(i/(N-1))).toFixed(3);
       s.style.transform='translateZ('+z.toFixed(2)+'px)';
       s.style.filter='brightness('+b+')';
+      // desplazar la textura en cada capa -> el costado se ve continuo, no en lonchas
+      s.style.backgroundSize='175% auto, 175% auto';
+      s.style.backgroundPositionX=(i*6)+'px';
       f.appendChild(s);
     }
     var back=document.createElement('div'); back.className='ly face';
@@ -429,6 +433,7 @@
   }
   function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
   function seg(p,a,b){return clamp((p-a)/(b-a),0,1);}
+  function ease(t){return t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;}
   function appear(el,p,start){var k=seg(p,start,start+.14);el.style.opacity=k.toFixed(2);el.style.transform='translateY('+((1-k)*26).toFixed(1)+'px)';}
   var vh=innerHeight; addEventListener('resize',function(){vh=innerHeight;});
   function loop(){
@@ -437,13 +442,16 @@
     var len=intro.offsetHeight-vh, p=clamp(sy/(len||1),0,1);
     cmx+=(mx-cmx)*.07; cmy+=(my-cmy)*.07;
     if(!reduce){
-      // FASE 1 (p 0-.5): la carne rota de canto (grasa, -58º) a de frente (0º), centrada
-      var rot = -58 + seg(p,0,.5)*58;
-      meat.style.setProperty('--rot', rot.toFixed(1)+'deg');
-      meat.style.setProperty('--rx', (-4 + (cmy-.5)*-8).toFixed(1)+'deg');
+      // FASE 1 (p 0-.5): la carne rota COMPLETAMENTE de lado (-82º) a de frente (0º), suave
+      var rp = ease(seg(p,0,.5));
+      var rot = -82 + rp*82;
+      meat.style.setProperty('--rot', rot.toFixed(2)+'deg');
+      meat.style.setProperty('--rx', (-3 + (cmy-.5)*-5).toFixed(2)+'deg');
       // FASE 2 (p .5-.8): la carne sube/encoge arriba; el texto esta anclado abajo
       var settle=seg(p,.5,.8);
-      meatWrap.style.transform='translate(-50%,-50%) translateY('+(-settle*vh*0.16).toFixed(0)+'px) scale('+(1-settle*0.45).toFixed(3)+')';
+      var zoom = 1.16 - rp*0.16;               // arranca un pelin acercado al canto
+      var sc = (zoom*(1-settle*0.46));
+      meatWrap.style.transform='translate(-50%,-50%) translateY('+(-settle*vh*0.16).toFixed(0)+'px) scale('+sc.toFixed(3)+')';
       // el FONDO va cambiando: tabla -> filete -> corte (no rota)
       var o1=(1-seg(p,.16,.4)),
           o2=seg(p,.18,.42)*(1-seg(p,.5,.72)),
