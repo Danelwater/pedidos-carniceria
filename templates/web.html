@@ -69,18 +69,11 @@
   /* el fondo pasa de dia -> atardecer segun giras = el tiempo pasando */
   .timewash{position:absolute;inset:0;z-index:1;pointer-events:none;mix-blend-mode:soft-light;opacity:.9}
   .timedark{position:absolute;inset:0;z-index:1;pointer-events:none;background:#0a0603;opacity:0}
-  /* contador de maduracion (dias) mientras la carne gira/madura */
-  .matura{position:absolute;left:0;right:0;bottom:15%;z-index:4;text-align:center;pointer-events:none;opacity:0}
-  .matura .l{display:block;font-family:"JetBrains Mono",monospace;font-size:.7rem;letter-spacing:.3em;
-    text-transform:uppercase;color:var(--fat);opacity:.85}
-  .matura .n{display:block;font-family:"Bricolage Grotesque",sans-serif;font-weight:800;
-    font-size:clamp(1.5rem,4vw,2.3rem);color:#fff;text-shadow:0 2px 16px rgba(0,0,0,.6);margin-top:5px}
-  .matura .n b{color:var(--ember)}
   /* la PIEZA de carne recortada, con grosor real (canto de grasa) */
   .meat-wrap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2;perspective:1600px;
     will-change:transform,opacity;filter:drop-shadow(26px 42px 40px rgba(0,0,0,.62))}
   .meat{--w:clamp(250px,42vw,500px);--d:108px;width:var(--w);aspect-ratio:600/550;position:relative;
-    transform-style:preserve-3d;transform:rotateY(var(--rot,-82deg)) rotateX(var(--rx,-3deg))}
+    transform-style:preserve-3d;transform:rotateY(var(--rot,-54deg)) rotateX(var(--rx,-3deg))}
   .meat .ly{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden}
   .meat .face{background:url("{{ url_for('static', filename='carne-recorte.png') }}") center/contain no-repeat}
   /* el CANTO con textura de carne REAL (sacada de la propia foto) + sombreado */
@@ -229,7 +222,6 @@
       <div class="meat" id="meat"></div>
     </div>
     <div class="light" id="light"></div>
-    <div class="matura" id="matura"><span class="l">Maduración</span><span class="n"><b id="mdays">0</b> días</span></div>
     <div class="intro-txt">
       <span class="eyebrow mono" id="i-eye">PARA CARNICERÍAS Y CADENAS</span>
       <h1 class="display" id="i-h1">Vende carne<br>con la <span class="hl">persiana</span> bajada.</h1>
@@ -434,7 +426,6 @@
       cue=document.getElementById('cue'), finalImg=document.getElementById('finalImg'),
       txt=document.querySelector('.intro-txt'),
       timewash=document.getElementById('timewash'), timedark=document.getElementById('timedark'),
-      matura=document.getElementById('matura'), mdays=document.getElementById('mdays'),
       bg1=document.getElementById('bg1'), bg2=document.getElementById('bg2'), bg3=document.getElementById('bg3');
   var eye=document.getElementById('i-eye'),h1=document.getElementById('i-h1'),sub=document.getElementById('i-sub'),
       cta=document.getElementById('i-cta');
@@ -457,22 +448,19 @@
     var len=intro.offsetHeight-vh, p=clamp(sy/(len||1),0,1);
     cmx+=(mx-cmx)*.07; cmy+=(my-cmy)*.07;
     if(!reduce){
-      // FASE 1 (p 0-.5): la carne rota COMPLETAMENTE de lado (-82º) a de frente (0º), suave
+      // FASE 1 (p 0-.5): la carne gira (de lado -54º -> de frente 0º), LIMPIO y suave
       var rp = ease(seg(p,0,.5));
-      var rot = -82 + rp*82;
+      var rot = -54 + rp*54;
       meat.style.setProperty('--rot', rot.toFixed(2)+'deg');
       meat.style.setProperty('--rx', (-3 + (cmy-.5)*-5).toFixed(2)+'deg');
-      // LA CARNE MADURA al girar (simboliza el paso del tiempo)
-      var aging='saturate('+(1+rp*0.20).toFixed(2)+') contrast('+(1+rp*0.14).toFixed(2)+') brightness('+(1-rp*0.15).toFixed(2)+') sepia('+(rp*0.18).toFixed(2)+') hue-rotate('+(-rp*9).toFixed(1)+'deg)';
+      // LA CARNE MADURA al girar: solo cambia el COLOR (fresca -> curada/dry-aged)
+      var aging='saturate('+(1+rp*0.25).toFixed(2)+') contrast('+(1+rp*0.18).toFixed(2)+') brightness('+(1-rp*0.16).toFixed(2)+') sepia('+(rp*0.24).toFixed(2)+') hue-rotate('+(-rp*13).toFixed(1)+'deg)';
       meatWrap.style.filter=aging+' drop-shadow(24px 38px 38px rgba(0,0,0,.6))';
       // el FONDO pasa de dia (claro/frio) a atardecer (calido/oscuro)
       var warm=clamp(p/0.52,0,1);
       var tr=Math.round(150+warm*92),tg=Math.round(168-warm*58),tb=Math.round(198-warm*158);
       timewash.style.background='linear-gradient(165deg,rgba('+tr+','+tg+','+tb+',.55),rgba('+Math.round(tr*0.5)+','+Math.round(tg*0.35)+',0,.32))';
       timedark.style.opacity=(seg(p,.3,1)*0.5).toFixed(2);
-      // contador de dias de maduracion
-      mdays.textContent=Math.round(rp*45);
-      matura.style.opacity=(seg(p,.05,.14)*(1-seg(p,.46,.56))).toFixed(2);
       // FASE 2 (p .5-.8): la carne sube/encoge arriba; el texto esta anclado abajo
       var settle=seg(p,.5,.8);
       var zoom = 1.16 - rp*0.16;               // arranca un pelin acercado al canto
