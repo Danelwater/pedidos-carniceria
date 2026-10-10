@@ -73,7 +73,7 @@
   .meat-wrap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2;perspective:1600px;
     will-change:transform,opacity;filter:drop-shadow(26px 42px 40px rgba(0,0,0,.62))}
   .meat{--w:clamp(250px,42vw,500px);--d:108px;width:var(--w);aspect-ratio:600/550;position:relative;
-    transform-style:preserve-3d;transform:rotateY(var(--rot,-54deg)) rotateX(var(--rx,-3deg))}
+    transform-style:preserve-3d;transform:rotateY(var(--rot,-58deg)) rotateX(var(--rx,-3deg))}
   .meat .ly{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden}
   .meat .face{background:url("{{ url_for('static', filename='carne-recorte.png') }}") center/contain no-repeat}
   /* el CANTO con textura de carne REAL (sacada de la propia foto) + sombreado */
@@ -396,7 +396,7 @@
   var meat=document.getElementById('meat');
   (function(){
     var D=parseFloat(getComputedStyle(meat).getPropertyValue('--d'))||108;
-    var N=(innerWidth<560)?18:34;
+    var N=(innerWidth<560)?15:28;
     var f=document.createDocumentFragment();
     for(var i=0;i<N;i++){
       var z=-D/2 + D*(i/(N-1));
@@ -448,13 +448,13 @@
     var len=intro.offsetHeight-vh, p=clamp(sy/(len||1),0,1);
     cmx+=(mx-cmx)*.07; cmy+=(my-cmy)*.07;
     if(!reduce){
-      // FASE 1 (p 0-.5): la carne gira (de lado -54º -> de frente 0º), LIMPIO y suave
+      // FASE 1 (p 0-.5): la carne gira (de lado -58º -> de frente 0º), LIMPIO y suave
       var rp = ease(seg(p,0,.5));
-      var rot = -54 + rp*54;
+      var rot = -58 + rp*58;
       meat.style.setProperty('--rot', rot.toFixed(2)+'deg');
       meat.style.setProperty('--rx', (-3 + (cmy-.5)*-5).toFixed(2)+'deg');
       // LA CARNE MADURA al girar: solo cambia el COLOR (fresca -> curada/dry-aged)
-      var aging='saturate('+(1+rp*0.25).toFixed(2)+') contrast('+(1+rp*0.18).toFixed(2)+') brightness('+(1-rp*0.16).toFixed(2)+') sepia('+(rp*0.24).toFixed(2)+') hue-rotate('+(-rp*13).toFixed(1)+'deg)';
+      var aging='saturate('+(1+rp*0.30).toFixed(2)+') contrast('+(1+rp*0.20).toFixed(2)+') brightness('+(1-rp*0.14).toFixed(2)+') sepia('+(rp*0.26).toFixed(2)+') hue-rotate('+(-rp*14).toFixed(1)+'deg)';
       meatWrap.style.filter=aging+' drop-shadow(24px 38px 38px rgba(0,0,0,.6))';
       // el FONDO pasa de dia (claro/frio) a atardecer (calido/oscuro)
       var warm=clamp(p/0.52,0,1);
